@@ -15,7 +15,10 @@ function layerFrame(layer: AnimLayer, time: number, last: boolean): number {
     if (!data.duration || data.frames < 2) { return 0; }
     const span = Math.max(0, end - start), elapsed = time * rate;
     let offset = span ? elapsed % span : 0;
-    if (last && span && elapsed >= span / 2 && Math.min(offset, span - offset) <= 1e-6 * Math.max(end, elapsed)) { offset = span; }
+    // Float32 timing can land just before or just after a loop boundary. Only the end of
+    // the whole clip holds the final pose. Interior boundaries start the next loop.
+    const tolerance = Math.min(span / 1000, 1e-6 * Math.max(end, elapsed));
+    if (span && elapsed >= span / 2 && Math.min(offset, span - offset) <= tolerance) { offset = last ? span : 0; }
     return Math.min(1, (start + offset) / data.duration) * (data.frames - 1);
 }
 

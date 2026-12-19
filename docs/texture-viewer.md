@@ -17,6 +17,8 @@ For files with several textures, search by name, size or format. Press Enter to 
 | **Export as PNG** | The texture's largest level as a PNG file |
 | **Export all as PNG** | Every texture of the dictionary into a folder you choose |
 
+**Export all as PNG** keeps files already in the folder. When two names would produce the same file, the editor adds a number such as `-2` or `-3` before `.png`. This also applies to names that differ only by case or contain characters that need replacing.
+
 ## Editing a dictionary
 
 | Action | Result |
@@ -28,6 +30,10 @@ For files with several textures, search by name, size or format. Press Enter to 
 | **FiveM: New Texture Dictionary from Images** | A new `.ytd` made from the PNG files you choose |
 
 Edits are not written until you save the file. The tab shows the unsaved mark, **Undo** and **Redo** step through your edits, and **File: Revert File** discards them. If the file changes on disk while you have unsaved edits, they are kept.
+
+You can keep editing while images are being encoded. If you change a texture that the import would replace, the editor cancels that import and keeps your edits. Choose the images again to retry.
+
+If VS Code recovers a backup and the original file is missing or unreadable, the tab opens with the recovered edits marked unsaved. Use **Save As** to keep a separate copy.
 
 What is done to an image:
 
@@ -50,7 +56,7 @@ Expand **Image import settings** under **Details** to change how the next images
 - BC7 textures are written with one of the format's eight block modes. The result is a standard BC7 texture of higher quality than BC3; a slow offline encoder reaches higher quality still.
 - Dictionaries containing texture arrays, cube or volume textures, or layouts the editor cannot measure open read-only. The inspector explains why.
 - `.dds` files are shown and exported, not edited.
-- A dictionary holds at most 2,048 textures and expands to at most 128 MiB.
+- A dictionary holds at most 2,048 textures, occupies at most 64 MiB on disk and expands to at most 128 MiB. If the encoded file is too large to reopen, saving or making a backup leaves the destination untouched. Split the textures across dictionaries or choose a more compact encoding.
 - Mip levels above one megapixel are listed but not previewed; pick a smaller one. Some converters leave the smallest mip levels out of a file; those are listed and say so when chosen.
 
 ## How it was checked

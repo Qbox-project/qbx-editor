@@ -16,8 +16,8 @@ import { MAX_SQL_FUNCTIONS, SQL_FUNCTIONS_GRAMMAR, SQL_GRAMMAR, SqlHighlighting,
 import { hubItems } from '../../src/toolHub';
 import type { Test } from './runner';
 
-async function temporary<T>(prefix: string, run: (folder: string) => Promise<T>): Promise<T> {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+async function temporary<T>(prefix: string, run: (folder: string) => Promise<T>, parent = os.tmpdir()): Promise<T> {
+    const folder = await fs.mkdtemp(path.join(parent, prefix));
     try { return await run(folder); } finally { await fs.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 
@@ -291,6 +291,35 @@ const tests: Test[] = [
             await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         }
     })],
+    ['server.cfg refreshes category checks when a manifest changes without a new resource', async () => {
+        const workspace = vscode.workspace.workspaceFolders?.[0];
+        assert.ok(workspace, 'the fixture workspace should be open');
+        await temporary('qbx-editor-cfg-watch-', async (folder) => {
+            const category = path.join(folder, 'resources', '[cars]');
+            const garage = path.join(category, 'garage', 'fxmanifest.lua'), core = path.join(category, 'core', '__resource.lua');
+            await fs.mkdir(path.dirname(garage), { recursive: true });
+            await fs.mkdir(path.dirname(core), { recursive: true });
+            await fs.writeFile(garage, "dependency 'car-core'\n");
+            await fs.writeFile(core, "description 'car resources'\n");
+            const config = path.join(folder, 'server.cfg');
+            await fs.writeFile(config, 'ensure [cars]\n');
+            const document = await vscode.workspace.openTextDocument(config);
+            await vscode.window.showTextDocument(document);
+            const messages = () => vscode.languages.getDiagnostics(document.uri).filter(diagnostic => diagnostic.source === CFG_LANGUAGE);
+            try {
+                const missing = await waitFor('the missing dependency of a category member', () =>
+                    messages().find(diagnostic => diagnostic.message.includes('garage depends on car-core')));
+                assert.equal(document.getText(missing.range), '[cars]');
+                await fs.writeFile(core, "provides { 'car-core', 'other-core' }\n");
+                await waitFor('the new provider to resolve the dependency', () => messages().length === 0 || undefined);
+                await fs.writeFile(garage, "dependency 'unavailable'\n");
+                await waitFor('the new dependency to be checked', () => messages().find(diagnostic => diagnostic.message.includes('garage depends on unavailable')));
+                await fs.writeFile(garage, "description 'garage'\n");
+                await waitFor('the removed dependency to disappear', () => messages().length === 0 || undefined);
+                assert.equal(document.isDirty, false);
+            } finally { await vscode.commands.executeCommand('workbench.action.closeActiveEditor'); }
+        }, workspace.uri.fsPath);
+    }],
     ['a server reply about an unknown resource is recognized, so a refresh can be offered', () => {
         assert.ok(unknownResource("^3Couldn't find resource garage.^7\n"));
         assert.ok(unknownResource('Couldnt find resource garage'));

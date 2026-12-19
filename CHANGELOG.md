@@ -14,6 +14,14 @@ its changes are in that repository's release notes.
 - Asset viewers use the VS Code interface font with larger labels. Model and
   animation previews share camera controls, and the details panel can be
   hidden or viewed below the preview in a narrow editor.
+- The texture editor keeps concurrent edits during PNG import, restores
+  backups when the original is missing, and refuses saves larger than the
+  reader supports. Exporting all textures keeps existing files and gives
+  colliding names distinct filenames.
+- The animation viewer starts a new loop at fractional frame boundaries
+  while still showing the final pose at the end of the clip.
+- `server.cfg` checks include the dependencies of category members, resolve
+  aliases declared by manifests and refresh when a manifest changes.
 
 ## 2.0.0
 

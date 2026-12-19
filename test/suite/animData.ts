@@ -125,6 +125,15 @@ const tests: Test[] = [
         close([0, 1, 2, 3, 4].map((frame) => value(data, frame, 0)[0]), [0, 1, 0, 1, 2], 'shorter body loop');
         close(value(data, 1, 1), [0, 0, 0, 1], 'opposite signs');
     }],
+    ['fractional list windows wrap at interior frame boundaries and hold the final pose', () => {
+        for (const rate of [0.5, 1, 2]) {
+            const end = Math.fround(0.1 * rate);
+            const data: AnimData = { frames: 4, duration: end, tracks: [{ bone: 1, track: 0 }],
+                values: new Float32Array([0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]) };
+            const combined = combineAnimations([{ data, start: 0, end, rate }], 31, 1);
+            close([0, 1, 2, 3, 4, 5, 6, 30].map(frame => value(combined, frame, 0)[0]), [0, 1, 2, 0, 1, 2, 0, 3], 'fractional loop');
+        }
+    }],
     ['animation lists bound the entry table, decoded layers and combined frame count', async () => {
         await assert.rejects(parseClips(syntheticLayeredYcd((pages) => pages.writeBigUInt64LE(system(0x3ff0), 0x450))), /invalid resource pointer/);
         await assert.rejects(parseClips(syntheticLayeredYcd((pages) => pages.writeBigUInt64LE(system(0x3fff), 0x728))), /invalid resource pointer/);

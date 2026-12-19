@@ -278,6 +278,23 @@ const tests: Test[] = [
         assert.equal(problems.filter((problem) => /garage depends on ox_target/.test(problem)).length, 1, 'a second ensure of a resource repeats nothing');
         assert.deepEqual(checkCfg(commands, {}).map((problem) => problem.message).filter((message) => /No resource/.test(message)), [], 'without resources next to the file no name is doubted');
     }],
+    ['categories check dependencies and an alias shares its provider’s start', () => {
+        const resources = [
+            { name: 'qbx_core', categories: ['[qbx]'], dependencies: [], provides: ['qb-core'] },
+            { name: 'garage', categories: ['[qbx]'], dependencies: ['QB-CORE', 'missing'] },
+        ];
+        const check = (text: string) => checkCfg(parseCfg(text), { resources });
+        const withCategory = check('ensure [QBX]');
+        assert.deepEqual(withCategory.map(({ line, start, end, severity }) => [line, start, end, severity]), [[0, 7, 12, 'warning']]);
+        assert.match(withCategory[0].message, /garage depends on missing/);
+        for (const name of ['qbx_core', 'qb-core']) {
+            const issues = check(`start ${name}\nensure garage`);
+            assert.deepEqual(issues.map(issue => issue.message), [withCategory[0].message]);
+        }
+        assert.match(check('ensure qb-core\nensure qbx_core')[0].message, /already started/);
+        assert.ok(check('ensure garage; ensure qbx_core').some(issue => /QB-CORE.*started later/.test(issue.message)));
+        assert.equal(check('ensure garage\nensure [qbx]').filter(issue => /depends on missing/.test(issue.message)).length, 1);
+    }],
     ['server.cfg completion knows what each position of a line takes', () => {
         assert.deepEqual(cfgPosition('ens', 3), { kind: 'command', prefix: 'ens' });
         assert.deepEqual(cfgPosition('ensure ', 7), { kind: 'resource', prefix: '' });

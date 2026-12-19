@@ -44,8 +44,13 @@ Problems appear as you type, with the source `fivem-cfg`:
 Resource names are only checked when the file has a `resources` folder beside it
 that is part of the workspace. A configuration file opened on its own, or one
 whose resources live elsewhere, gets completion and hovers but no resource
-findings. Dependencies are read from the `dependency` and `dependencies`
-entries of each manifest; constraints such as `/server:5181` or `/onesync` are
-not resources and are skipped.
+findings.
+
+Starting a category checks each member's dependencies. Members of the same
+category start together for the purpose of these checks. The editor reads
+`dependency` and `dependencies` from each manifest and resolves names listed
+in `provide` or `provides` to the resource that supplies them. It skips
+constraints such as `/server:5181` and `/onesync`. Saving a manifest refreshes
+the checks in open configuration files.
 
 Nothing is sent to a server, and no command is run.

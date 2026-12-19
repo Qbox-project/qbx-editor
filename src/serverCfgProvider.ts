@@ -20,6 +20,10 @@ function below(folder: string, file: string): boolean {
     return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
+function manifestKey(file: string): string {
+    return process.platform === 'win32' ? file.toLowerCase() : file;
+}
+
 /**
  * Language features for FXServer configuration files: completion of commands, variables, resource
  * names and files, hovers, links for `exec`, and checks of what the file starts against the
@@ -27,11 +31,16 @@ function below(folder: string, file: string): boolean {
  */
 class ServerCfg implements vscode.Disposable {
     private readonly diagnostics = vscode.languages.createDiagnosticCollection(CFG_LANGUAGE);
-    private readonly dependencies = new Map<string, { modified: number; names: string[] }>();
+    private readonly manifests = new Map<string, { modified: number; dependencies: string[]; provides: string[] }>();
     private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
     private readonly subscriptions: vscode.Disposable[];
 
     constructor(private readonly index: ResourceIndex) {
+        const watcher = vscode.workspace.createFileSystemWatcher('**/{fxmanifest.lua,__resource.lua}');
+        const refresh = (uri?: vscode.Uri): void => {
+            if (uri) { this.manifests.delete(manifestKey(uri.fsPath)); } else { this.manifests.clear(); }
+            vscode.workspace.textDocuments.forEach((document) => this.schedule(document));
+        };
         this.subscriptions = [
             this.diagnostics,
             vscode.languages.registerCompletionItemProvider(SELECTOR, { provideCompletionItems: (document, position) => this.complete(document, position) }, ' ', '['),
@@ -40,7 +49,8 @@ class ServerCfg implements vscode.Disposable {
             vscode.workspace.onDidOpenTextDocument((document) => this.opened(document)),
             vscode.workspace.onDidChangeTextDocument((event) => this.schedule(event.document)),
             vscode.workspace.onDidCloseTextDocument((document) => this.closed(document)),
-            index.onDidChange(() => vscode.workspace.textDocuments.forEach((document) => this.schedule(document))),
+            index.onDidChange(() => refresh()),
+            watcher, watcher.onDidChange(refresh), watcher.onDidCreate(refresh), watcher.onDidDelete(refresh),
         ];
         vscode.workspace.textDocuments.forEach((document) => this.opened(document));
     }
@@ -80,18 +90,21 @@ class ServerCfg implements vscode.Disposable {
     }
 
     private describe(resource: Resource): CfgResource {
-        const manifest = resource.manifest.fsPath;
-        let names: string[] = [];
+        const manifest = resource.manifest.fsPath, key = manifestKey(manifest);
+        let metadata: Pick<CfgResource, 'dependencies' | 'provides'> = { dependencies: [] };
         try {
-            const modified = fs.statSync(manifest).mtimeMs, known = this.dependencies.get(manifest);
+            const modified = fs.statSync(manifest).mtimeMs, known = this.manifests.get(key);
             if (known?.modified === modified) {
-                names = known.names;
+                metadata = known;
             } else {
-                names = resourceDependencies(manifestValues(parseManifest(fs.readFileSync(manifest, 'utf8')), 'dependency', 'dependencies').map((value) => value.text));
-                this.dependencies.set(manifest, { modified, names });
+                const entries = parseManifest(fs.readFileSync(manifest, 'utf8'));
+                const names = (...directives: string[]) => resourceDependencies(manifestValues(entries, ...directives).map((value) => value.text));
+                const current = { modified, dependencies: names('dependency', 'dependencies'), provides: names('provide', 'provides') };
+                this.manifests.set(key, current);
+                metadata = current;
             }
         } catch { /* A manifest that vanished declares nothing. */ }
-        return { name: resource.name, dependencies: names, categories: resource.folder.fsPath.split(path.sep).filter((part) => /^\[.*\]$/.test(part)) };
+        return { name: resource.name, dependencies: metadata.dependencies, provides: metadata.provides, categories: resource.folder.fsPath.split(path.sep).filter((part) => /^\[.*\]$/.test(part)) };
     }
 
     private check(document: vscode.TextDocument): void {

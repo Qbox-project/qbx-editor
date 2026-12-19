@@ -7,7 +7,7 @@ export interface CfgToken { text: string; start: number; end: number }
 /** One command of a line; `tokens[0]` is its name. `;` puts several commands on one line. */
 export interface CfgCommand { line: number; tokens: CfgToken[] }
 export interface CfgEntry { summary: string; usage?: string; values?: readonly string[]; kind: 'command' | 'variable' }
-export interface CfgResource { name: string; categories: readonly string[]; dependencies: readonly string[] }
+export interface CfgResource { name: string; categories: readonly string[]; dependencies: readonly string[]; provides?: readonly string[] }
 export interface CfgProblem { line: number; start: number; end: number; severity: 'warning' | 'info'; message: string }
 
 const ON_OFF = ['true', 'false'] as const;
@@ -118,9 +118,22 @@ export function checkCfg(commands: readonly CfgCommand[], context: { resources?:
         problems.push({ line: command.line, start: token.start, end: token.end, severity, message });
     };
     const byName = new Map((context.resources ?? []).map((resource) => [resource.name.toLowerCase(), resource]));
+    // Resolve an alias to the same start as its provider. An actual resource of that name takes precedence.
+    for (const resource of context.resources ?? []) {
+        for (const alias of resource.provides ?? []) {
+            const key = alias.toLowerCase();
+            if (!byName.has(key)) { byName.set(key, resource); }
+        }
+    }
     const categories = new Set((context.resources ?? []).flatMap((resource) => resource.categories.map((category) => category.toLowerCase())));
-    const started = new Map<string, number>();
+    const started = new Map<string, CfgCommand>();
     const starts: { command: CfgCommand; token: CfgToken; resource: CfgResource }[] = [];
+    function start(command: CfgCommand, token: CfgToken, resource: CfgResource | undefined): void {
+        const key = (resource?.name ?? token.text).toLowerCase();
+        if (started.has(key)) { return; }
+        started.set(key, command);
+        if (resource) { starts.push({ command, token, resource }); }
+    }
     for (const command of commands) {
         const [name, argument] = command.tokens;
         const kind = name.text.toLowerCase();
@@ -135,33 +148,30 @@ export function checkCfg(commands: readonly CfgCommand[], context: { resources?:
                 report(command, argument, 'warning', `No resource folder is in a category named ${argument.text}.`);
             }
             for (const resource of context.resources ?? []) {
-                if (resource.categories.some((candidate) => candidate.toLowerCase() === `[${category}]`) && !started.has(resource.name.toLowerCase())) {
-                    started.set(resource.name.toLowerCase(), command.line);
-                }
+                if (resource.categories.some((candidate) => candidate.toLowerCase() === target)) { start(command, argument, resource); }
             }
             continue;
         }
-        if (started.has(target) && kind === 'ensure') {
-            report(command, argument, 'info', `${argument.text} is already started on line ${started.get(target)! + 1}; this line restarts it.`);
-        }
         const resource = byName.get(target);
+        const earlier = started.get(resource?.name.toLowerCase() ?? target);
+        if (earlier && kind === 'ensure') {
+            report(command, argument, 'info', `${argument.text} is already started on line ${earlier.line + 1}. This line restarts it.`);
+        }
         if (context.resources && !resource) {
             report(command, argument, 'warning', `No resource named ${argument.text} is among the resources next to this file.`);
         }
-        if (!started.has(target)) {
-            started.set(target, command.line);
-            if (resource) { starts.push({ command, token: argument, resource }); }
-        }
+        start(command, argument, resource);
     }
     for (const { command, token, resource } of starts) {
         for (const dependency of resource.dependencies) {
-            const key = dependency.toLowerCase(), line = started.get(key);
-            if (!byName.has(key)) {
+            const provider = byName.get(dependency.toLowerCase());
+            const dependencyStart = provider && started.get(provider.name.toLowerCase());
+            if (!provider) {
                 report(command, token, 'warning', `${resource.name} depends on ${dependency}, which is not among the resources next to this file, so it cannot start.`);
-            } else if (line === undefined) {
+            } else if (!dependencyStart) {
                 report(command, token, 'info', `${resource.name} depends on ${dependency}, which this file does not start. The server starts it on demand.`);
-            } else if (line > command.line) {
-                report(command, token, 'info', `${resource.name} depends on ${dependency}, which is started later, on line ${line + 1}. The server starts it early for ${resource.name}; list dependencies first to keep the order you read.`);
+            } else if (dependencyStart.line > command.line || (dependencyStart.line === command.line && dependencyStart.tokens[0].start > command.tokens[0].start)) {
+                report(command, token, 'info', `${resource.name} depends on ${dependency}, which is started later, on line ${dependencyStart.line + 1}. The server starts it early for ${resource.name}. List dependencies first to keep the order you read.`);
             }
         }
     }

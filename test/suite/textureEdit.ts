@@ -268,6 +268,19 @@ const tests: Test[] = [
         const shortened = readDictionary(await parseYtd(syntheticYtd(13, true, (pages) => { pages[0x80 + 0x5d] = 3; pages.writeBigUInt64LE(0x600001f0n, 0x80 + 0x70); RED_BC1.copy(pages, 512 + 0x1f0); RED_BC1.copy(pages, 512 + 0x1f8); })));
         assert.deepEqual(shortened.textures[0].data, Buffer.concat([RED_BC1, RED_BC1, Buffer.alloc(8)]), 'levels a file leaves out come back as zeros');
     }],
+    ['a dictionary over the on-disk read limit is refused even when the pages fit', async () => {
+        const data = Buffer.alloc(2048 * 2048 * 4);
+        let word = 0x62ad7b9;
+        for (let i = 0; i < data.length; i += 4) {
+            word ^= word << 13; word ^= word >>> 17; word ^= word << 5;
+            data.writeUInt32LE(word >>> 0, i);
+        }
+        const textures = [0, 1, 2, 3].map(n => storeTexture('panel' + n,
+            { width: 2048, height: 2048, mipCount: 1, encoding: 'BGRA8', data, notes: [] }, true));
+        await assert.rejects(buildDictionary({ gen9: true, textures }), /64 MiB file limit/);
+        const oversized = [...textures, ...textures.map(texture => renameTexture(texture, texture.name + '_copy'))];
+        await assert.rejects(buildDictionary({ gen9: true, textures: oversized }), /128 MiB/);
+    }],
     ['large and numerous textures stay inside the page limits of a resource', async () => {
         const large = await dictionary(false, [['billboard', testImage(2048, 2048, (x, y) => [x & 255, y & 255, (x ^ y) & 255, (x + y) & 255])], ['icon', smooth(4)]]);
         const file = await buildDictionary(large), parsed = await parseYtd(file);

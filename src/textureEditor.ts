@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { copyFromWebview, message as errorText, readBounded, record, watchFile } from './assetFiles';
@@ -23,6 +24,31 @@ function options(value: unknown): EncodeOptions {
 interface Entry { name: string; width: number; height: number; mipCount: number; format: string; encoding?: TextureEncoding; notes: string[]; data: Buffer; stored?: StoredTexture }
 interface Contents { entries: readonly Entry[]; notes: string[]; gen9: boolean; root?: Buffer; locked?: string }
 export interface TextureEdit { uri: vscode.Uri; action: 'add' | 'replace' | 'remove' | 'rename'; images?: vscode.Uri[]; texture?: string; name?: string; compression?: string; mipmaps?: string }
+
+function pngStem(name: string): string {
+    const stem = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '') || 'texture';
+    return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem) ? '_' + stem : stem;
+}
+
+/** Reserve names case-insensitively, including those already present on disk. */
+function exportNames(entries: readonly Entry[], existing: string[]): string[] {
+    const taken = new Set(existing.map(name => name.toLowerCase()));
+    return entries.map(({ name }) => {
+        const stem = pngStem(name);
+        let filename = stem + '.png';
+        for (let n = 2; taken.has(filename.toLowerCase()); n++) { filename = `${stem}-${n}.png`; }
+        taken.add(filename.toLowerCase());
+        return filename;
+    });
+}
+
+async function createPng(target: vscode.Uri, contents: Buffer): Promise<void> {
+    // A file can appear between listing the destination and finishing the PNG.
+    if (target.scheme === 'file') { return writeFile(target.fsPath, contents, { flag: 'wx' }); }
+    const edit = new vscode.WorkspaceEdit();
+    edit.createFile(target, { overwrite: false, ignoreIfExists: false, contents });
+    if (!await vscode.workspace.applyEdit(edit)) { throw new Error('Could not create the PNG without overwriting an existing file.'); }
+}
 
 /** A texture file open in one or more tabs: what is on disk plus the edits that are not saved yet. */
 export class TextureDocument implements vscode.CustomDocument {
@@ -70,20 +96,38 @@ export class TextureDocument implements vscode.CustomDocument {
     }
     /** Reads the file; `backup` is the copy VS Code kept of unsaved edits when the window last closed. */
     async load(backup?: vscode.Uri): Promise<void> {
-        const generation = ++this.generation;
+        const generation = ++this.generation, before = this.entries;
         try {
-            const disk = await this.read(this.uri), edited = backup ? await this.read(backup) : disk;
-            if (generation !== this.generation) { return; }
-            this.error = undefined; this.saved = disk.entries; this.entries = edited.entries;
+            let disk: Contents | undefined, edited: Contents;
+            if (backup) {
+                // A missing original must not prevent recovery. A broken backup must not hide a readable original either.
+                const [original, recovery] = await Promise.allSettled([this.read(this.uri), this.read(backup)]);
+                if (original.status === 'fulfilled') { disk = original.value; }
+                if (recovery.status === 'fulfilled') {
+                    edited = recovery.value;
+                    if (!disk) { edited.notes.push('Restored unsaved changes from a backup. The original could not be read. Use Save As to keep a separate copy.'); }
+                } else {
+                    if (!disk) { throw recovery.reason; }
+                    edited = disk;
+                    edited.notes.push(`The backup could not be restored. Showing the saved file. ${errorText(recovery.reason)}`);
+                }
+            } else {
+                edited = disk = await this.read(this.uri);
+            }
+            if (generation !== this.generation || before !== this.entries) { return; }
+            this.error = undefined; this.saved = disk?.entries ?? []; this.entries = edited.entries;
             this.notes = edited.notes; this.gen9 = edited.gen9; this.root = edited.root; this.locked = edited.locked;
         } catch (error) {
-            if (generation !== this.generation) { return; }
+            if (generation !== this.generation || before !== this.entries) { return; }
+            if (this.dirty) { throw error; }
             this.error = errorText(error); this.saved = this.entries = [];
         }
+        ++this.generation;
+        this.built = undefined;
         this.focus = undefined; this.loaded = true; this.changed.fire(undefined);
     }
     /** Starts a dictionary that has no file yet. */
-    startEmpty(): void { this.error = this.locked = this.root = undefined; this.gen9 = false; this.saved = this.entries = []; this.loaded = true; }
+    startEmpty(): void { ++this.generation; this.built = undefined; this.error = this.locked = this.root = undefined; this.gen9 = false; this.saved = this.entries = []; this.loaded = true; }
     private async diskChanged(): Promise<void> {
         const stat = await vscode.workspace.fs.stat(this.uri).then((value) => value, () => undefined);
         if (stat && this.written && stat.mtime === this.written.mtime && stat.size === this.written.size) { return; }
@@ -105,7 +149,8 @@ export class TextureDocument implements vscode.CustomDocument {
      */
     async importImages(images: readonly vscode.Uri[], settings: EncodeOptions, target?: number, pause?: () => Promise<void>, report?: (name: string) => void): Promise<void> {
         this.assertEditable();
-        const entries = [...this.entries], notes: string[] = [];
+        const generation = this.generation, before = this.entries, entries = [...before], notes: string[] = [];
+        if (target !== undefined && !before[target]) { throw new Error('The texture to replace is no longer available.'); }
         let added = 0, replaced = 0, focus: string | undefined;
         for (const image of images) {
             const file = path.posix.basename(image.path), fromFile = textureNameFromFile(file.replace(/\.[^.]*$/, '')), index = target ?? this.find(fromFile, entries);
@@ -118,9 +163,21 @@ export class TextureDocument implements vscode.CustomDocument {
             if (index >= 0) { entries[index] = entry; replaced++; } else { entries.push(entry); added++; }
             focus ??= name; notes.push(...encoded.notes.map((note) => `${name}: ${note}`));
         }
-        if (entries.length > MAX_TEXTURES) { throw new Error(`A texture dictionary holds at most ${MAX_TEXTURES.toLocaleString('en-US')} textures.`); }
+        if (generation !== this.generation) { throw new Error('The dictionary was reloaded during import. Choose the images again.'); }
+        // Edits, undo and other panels can all run while the encoder yields. Merge only the
+        // entries this import touched, checking replacements by identity rather than by slot.
+        const merged = [...this.entries];
+        for (const [index, entry] of entries.entries()) {
+            if (entry === before[index]) { continue; }
+            const previous = before[index], current = previous ? merged.indexOf(previous) : -1;
+            if (previous ? current < 0 : this.find(entry.name, merged) >= 0) {
+                throw new Error(`"${entry.name}" changed during import. Your edits were kept. Choose the images again.`);
+            }
+            if (previous) { merged[current] = entry; } else { merged.push(entry); }
+        }
+        if (merged.length > MAX_TEXTURES) { throw new Error(`A texture dictionary holds at most ${MAX_TEXTURES.toLocaleString('en-US')} textures.`); }
         const done = [added ? `added ${plural(added, 'texture')}` : '', replaced ? `replaced ${plural(replaced, 'texture')}` : ''].filter(Boolean).join(' and ');
-        if (done) { this.apply(target === undefined ? 'Add Textures' : 'Replace Texture', entries, focus, `${done[0].toUpperCase()}${done.slice(1)}. ${notes.join(' ')}`.trim()); }
+        if (done) { this.apply(target === undefined ? 'Add Textures' : 'Replace Texture', merged, focus, `${done[0].toUpperCase()}${done.slice(1)}. ${notes.join(' ')}`.trim()); }
     }
     remove(index: number): void {
         this.assertEditable();
@@ -150,6 +207,19 @@ export class TextureDocument implements vscode.CustomDocument {
         if (!entry) { throw new Error('Choose a texture to export.'); }
         return texturePng(entry, entry.data);
     }
+    async exportAll(folder: vscode.Uri): Promise<{ written: number; renamed: string[]; skipped: string[] }> {
+        const entries = this.entries;
+        const names = exportNames(entries, (await vscode.workspace.fs.readDirectory(folder)).map(([name]) => name));
+        const renamed: string[] = [], skipped: string[] = [];
+        for (const [index, entry] of entries.entries()) {
+            const name = names[index];
+            try {
+                await createPng(vscode.Uri.joinPath(folder, name), await texturePng(entry, entry.data));
+                if (name !== entry.name + '.png') { renamed.push(name); }
+            } catch { skipped.push(entry.name); }
+        }
+        return { written: entries.length - skipped.length, renamed, skipped };
+    }
     async bytes(): Promise<Buffer> {
         if (this.kind === 'dds') { return readBounded(this.uri, MAX_ASSET_BYTES); }
         this.assertEditable();
@@ -177,10 +247,12 @@ export class TextureDocument implements vscode.CustomDocument {
 }
 
 /** Encodes while a notification shows which texture is in work and offers to cancel. */
-async function importWithProgress(document: TextureDocument, images: readonly vscode.Uri[], settings: EncodeOptions, target?: number): Promise<void> {
+async function importWithProgress(document: TextureDocument, images: readonly vscode.Uri[], settings: EncodeOptions, target?: Entry): Promise<void> {
     await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Encoding textures', cancellable: true }, (progress, token) => {
         const pause = (): Promise<void> => new Promise((resolve, reject) => setImmediate(() => token.isCancellationRequested ? reject(new vscode.CancellationError()) : resolve()));
-        return document.importImages(images, settings, target, pause, (name) => progress.report({ message: name }));
+        const index = target ? document.entries.indexOf(target) : undefined;
+        if (index === -1) { throw new Error('The selected texture changed. Choose it again.'); }
+        return document.importImages(images, settings, index, pause, (name) => progress.report({ message: name }));
     });
 }
 
@@ -246,30 +318,33 @@ export class TextureEditor implements vscode.Disposable {
             await this.exclusive(async () => {
                 const [folder] = await vscode.window.showOpenDialog({ title: 'Export Every Texture as PNG', openLabel: 'Export Here', canSelectFolders: true, canSelectFiles: false, defaultUri: this.folder() }) ?? [];
                 if (!folder) { return; }
-                let written = 0;
-                const skipped: string[] = [];
-                for (const [index, texture] of this.view!.textures.entries()) {
-                    try { await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, `${texture.name.replace(/[<>:"/\\|?*]/g, '_')}.png`), await document.png(index)); written++; }
-                    catch { skipped.push(texture.name); }
-                }
-                this.post({ type: 'status', message: `Exported ${plural(written, 'texture')}.${skipped.length ? ` Skipped ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ` and ${skipped.length - 5} more` : ''}.` : ''}` });
+                const { written, renamed, skipped } = await document.exportAll(folder);
+                const list = (names: string[]) => names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '');
+                let message = `Exported ${plural(written, 'texture')}.`;
+                if (renamed.length) { message += ` Adjusted filenames include ${list(renamed)}.`; }
+                if (skipped.length) { message += ` Skipped ${list(skipped)}.`; }
+                this.post({ type: 'status', message });
             });
         } else if (!count(action.textureId) || !this.view.textures[action.textureId]) { return; }
         else if (action.type === 'replace') {
-            const textureId = action.textureId, name = this.view.textures[textureId].name;
+            const entry = document.entries[action.textureId];
             await this.exclusive(async () => {
-                const [image] = await vscode.window.showOpenDialog({ title: `Replace ${name} with a PNG File`, openLabel: 'Replace', defaultUri: this.folder(), filters: { 'PNG images': ['png'] } }) ?? [];
-                if (image) { await importWithProgress(document, [image], options(action.options), textureId); }
+                const [image] = await vscode.window.showOpenDialog({ title: `Replace ${entry.name} with a PNG File`, openLabel: 'Replace', defaultUri: this.folder(), filters: { 'PNG images': ['png'] } }) ?? [];
+                if (!image) { return; }
+                await importWithProgress(document, [image], options(action.options), entry);
             });
         } else if (action.type === 'remove') { document.remove(action.textureId); }
         else if (action.type === 'rename') {
-            const textureId = action.textureId, current = this.view.textures[textureId].name;
-            const name = await vscode.window.showInputBox({ title: 'Rename Texture', value: current, prompt: 'The name models and scripts refer to.', validateInput: (text) => text === current ? undefined : document.renameProblem(textureId, text) });
-            if (name && this.view.textures[textureId]?.name === current) { document.rename(textureId, name); }
+            const entry = document.entries[action.textureId];
+            const name = await vscode.window.showInputBox({ title: 'Rename Texture', value: entry.name, prompt: 'The name models and scripts refer to.', validateInput: (text) => text === entry.name ? undefined : document.renameProblem(document.entries.indexOf(entry), text) });
+            if (!name) { return; }
+            const index = document.entries.indexOf(entry);
+            if (index < 0) { throw new Error('The selected texture changed. Choose it again.'); }
+            document.rename(index, name);
         } else if (action.type === 'export') {
-            const texture = this.view.textures[action.textureId];
-            const target = await vscode.window.showSaveDialog({ title: 'Export Texture as PNG', defaultUri: vscode.Uri.joinPath(this.folder(), `${texture.name.replace(/[<>:"/\\|?*]/g, '_')}.png`), filters: { 'PNG image': ['png'] } });
-            if (target) { await vscode.workspace.fs.writeFile(target, await document.png(action.textureId)); this.post({ type: 'status', message: `Exported ${texture.name}.` }); }
+            const entry = document.entries[action.textureId];
+            const target = await vscode.window.showSaveDialog({ title: 'Export Texture as PNG', defaultUri: vscode.Uri.joinPath(this.folder(), pngStem(entry.name) + '.png'), filters: { 'PNG image': ['png'] } });
+            if (target) { await vscode.workspace.fs.writeFile(target, await texturePng(entry, entry.data)); this.post({ type: 'status', message: `Exported ${entry.name}.` }); }
         }
     }
     dispose(): void {

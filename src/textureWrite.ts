@@ -1,6 +1,6 @@
 import { deflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
-import { MAX_RESOURCE_BYTES, textureLevelSize, type TextureFile } from './assetFormats';
+import { MAX_ASSET_BYTES, MAX_RESOURCE_BYTES, textureLevelSize, type TextureFile } from './assetFormats';
 import { ResourcePages } from './assetResource';
 import type { TextureEncoding } from './assetTypes';
 import { metaHash } from './metaFormat';
@@ -177,5 +177,9 @@ export async function buildDictionary(dictionary: StoredDictionary): Promise<Buf
     header.write('RSC7', 'latin1'); header.writeUInt32LE(version, 4);
     // The version is stored a second time, split over the top four bits of both flag words.
     header.writeUInt32LE((system.flags | ((version >> 4) << 28)) >>> 0, 8); header.writeUInt32LE((graphics.flags | ((version & 15) << 28)) >>> 0, 12);
-    return Buffer.concat([header, await deflate(pages)]);
+    const compressed = await deflate(pages);
+    if (header.length + compressed.length > MAX_ASSET_BYTES) {
+        throw new Error('The encoded dictionary exceeds the 64 MiB file limit. Split the textures across dictionaries or increase compression.');
+    }
+    return Buffer.concat([header, compressed]);
 }

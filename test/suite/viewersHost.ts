@@ -190,6 +190,95 @@ const tests: Test[] = [
             editor.dispose(); document.dispose(); restored.dispose();
         });
     }],
+    ['imports preserve other edits and refuse to replace a texture changed during encoding', async () => {
+        await temporary(async (root) => {
+            const files = await resource(root), image = vscode.Uri.file(path.join(root, 'sign.png'));
+            await fs.writeFile(image.fsPath, encodePng(testImage(8, 8, () => [0, 0, 255, 255])));
+            const edits = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<vscode.CustomDocument>>();
+            const document = new TextureDocument(files.textures, edits), history: vscode.CustomDocumentEditEvent<vscode.CustomDocument>[] = [];
+            edits.event(edit => history.push(edit));
+            const settings = { compression: 'BGRA8', mipmaps: 'none' } as const;
+            const names = () => document.entries.map(entry => entry.name);
+            try {
+                await document.load();
+                await document.importImages([image], settings, undefined, async () => document.rename(0, 'wall'));
+                assert.deepEqual(names(), ['wall', 'sign']);
+                await history[1].undo();
+                assert.deepEqual(names(), ['wall']);
+                await history[1].redo();
+                await assert.rejects(document.importImages([image], settings, 0, async () => document.remove(0)), /changed during import/);
+                assert.deepEqual(names(), ['sign']);
+                await history[2].undo();
+                await document.importImages([image], settings, 1, async () => document.remove(0));
+                assert.deepEqual(names(), ['sign'], 'the target follows the entry when its index changes');
+                await assert.rejects(document.importImages([image], settings, 0, () => document.load()), /reloaded during import/);
+                assert.deepEqual(names(), ['test_diffuse']);
+                const other = vscode.Uri.file(path.join(root, 'roof.png'));
+                await fs.copyFile(image.fsPath, other.fsPath);
+                document.rename(0, 'wall');
+                const rename = history[history.length - 1];
+                await document.importImages([image], settings, undefined, async () => {
+                    await rename.undo();
+                    await document.importImages([other], settings);
+                });
+                assert.deepEqual(names(), ['test_diffuse', 'roof', 'sign']);
+                await document.save();
+                const reopened = await parseYtd(await fs.readFile(files.textures.fsPath));
+                assert.deepEqual(reopened.textures.map(texture => texture.name).sort(), ['roof', 'sign', 'test_diffuse']);
+            } finally { document.dispose(); edits.dispose(); }
+        });
+    }],
+    ['exporting every texture keeps existing PNGs and separates names that sanitize to the same file', async () => {
+        await temporary(async (root) => {
+            const files = await resource(root), document = new TextureDocument(files.textures);
+            const image = vscode.Uri.file(path.join(root, 'brake_lamp.png')), folder = vscode.Uri.file(path.join(root, 'export'));
+            await fs.mkdir(folder.fsPath);
+            await fs.writeFile(path.join(folder.fsPath, 'BRAKE_LAMP.png'), 'keep');
+            await fs.writeFile(image.fsPath, encodePng(testImage(4, 4, () => [0, 0, 255, 255])));
+            try {
+                await document.load();
+                document.rename(0, 'brake:lamp');
+                await document.importImages([image], { compression: 'BGRA8', mipmaps: 'none' });
+                assert.deepEqual(await document.exportAll(folder), { written: 2, renamed: ['brake_lamp-2.png', 'brake_lamp-3.png'], skipped: [] });
+                assert.equal(await fs.readFile(path.join(folder.fsPath, 'BRAKE_LAMP.png'), 'utf8'), 'keep');
+                for (const [index, suffix] of [[0, 2], [1, 3]]) {
+                    const png = await fs.readFile(path.join(folder.fsPath, 'brake_lamp-' + suffix + '.png'));
+                    assert.deepEqual(decodePng(png), decodePng(await document.png(index)));
+                }
+                document.rename(0, 'CON');
+                document.rename(1, '../bump');
+                const repeated = await document.exportAll(folder);
+                assert.deepEqual(repeated.renamed, ['_CON.png', '.._bump.png']);
+                assert.equal(repeated.written, 2);
+            } finally { document.dispose(); }
+        });
+    }],
+    ['texture backups can be saved separately when the original is gone or unreadable', async () => {
+        await temporary(async (root) => {
+            const files = await resource(root), original = vscode.Uri.file(path.join(root, 'missing.ytd'));
+            const copy = vscode.Uri.file(path.join(root, 'recovered.ytd'));
+            for (const broken of [false, true]) {
+                if (broken) { await fs.writeFile(original.fsPath, 'broken'); }
+                const document = new TextureDocument(original);
+                try {
+                    await document.load(files.textures);
+                    assert.equal(document.dirty, true);
+                    assert.equal(document.readOnly, undefined);
+                    assert.match(document.notes.join(' '), /backup/);
+                    await document.save(copy);
+                    const file = await parseYtd(await fs.readFile(copy.fsPath));
+                    assert.deepEqual(file.textures.map(texture => texture.name), ['test_diffuse']);
+                } finally { document.dispose(); }
+            }
+            const fallback = new TextureDocument(files.textures);
+            try {
+                await fallback.load(original);
+                assert.equal(fallback.dirty, false);
+                assert.equal(fallback.entries.length, 1);
+                assert.match(fallback.notes.join(' '), /backup could not be restored/);
+            } finally { fallback.dispose(); }
+        });
+    }],
     ['textures are replaced, added, renamed and deleted in the editor, with undo, and saved as a valid dictionary', async () => {
         await temporary(async (root) => {
             const files = await resource(root), uri = files.textures, key = uri.toString();
