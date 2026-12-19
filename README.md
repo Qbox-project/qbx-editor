@@ -603,12 +603,28 @@ and [rule list](https://github.com/Qbox-project/qbx-lua/blob/main/docs/rules.md)
 ## Editor settings
 
 Search for `qbxLua` in VS Code Settings. One language server serves the whole
-window, so `library`, `diagnostics`, `inlayHints` and `semanticTokens` are window
-settings: in a multi-root workspace set them in the workspace file, not per folder.
+window. In a multi-root workspace, set `library`, `workspace.ignoreDir`, `diagnostics`,
+`inlayHints` and `semanticTokens` in the workspace file.
+
+To leave development resources and generated files out of Lua indexing and diagnostics,
+add this to your user or workspace settings.
+
+```json
+{
+  "qbxLua.workspace.ignoreDir": ["[dev]", "*.generated.lua", "resources/**/scratch"]
+}
+```
+
+Bare names match at any depth. Square brackets are literal, so `[dev]` matches the
+FiveM category folder. Paths with `/` start at each workspace root. Use `*` within a
+path segment and `**` across folders. Changes rebuild the index automatically and
+apply alongside `qbxlint.toml` exclusions. The setting affects the language server
+and leaves the command-line linter unchanged.
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `qbxLua.library` | `[]` | Extra dependency folders to index. |
+| `qbxLua.workspace.ignoreDir` | `[]` | File and folder patterns to skip during Lua indexing and diagnostics. |
 | `qbxLua.diagnostics.enable` | `true` | Show diagnostics. |
 | `qbxLua.diagnostics.workspace` | `true` | Include files that are not open. |
 | `qbxLua.diagnostics.rules` | `{}` | Rule levels: `off`, `hint`, `info`, `warning` or `error`. The levels a `qbxlint.toml` sets take precedence. |

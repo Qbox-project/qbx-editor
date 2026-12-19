@@ -38,6 +38,7 @@
   "command.newTextureDictionary.title": "New Texture Dictionary from Images",
   "config.server.path.description": "Absolute path to a `qbx-lua-ls` binary. Leave empty to use the one bundled with the extension.",
   "config.library.description": "Extra folders to index for definitions, for example a `resources` folder that contains `ox_lib` and `qbx_core` when you only open a single resource. Resources referenced from `fxmanifest.lua` that sit next to the open one are found automatically.",
+  "config.workspace.ignoreDir.description": "Skip files and folders during Lua indexing and diagnostics. Names such as `[dev]` match at any depth. Use `/` for paths relative to each workspace folder, `*` within a path segment and `**` across folders. Examples include `*.generated.lua` and `resources/**/scratch`. Changing this list rebuilds the index.",
   "config.diagnostics.enable.description": "Show Qbox Lua diagnostics while editing.",
   "config.diagnostics.workspace.description": "Report problems for every Lua file in the workspace in the Problems panel, not only for the files that are open.",
   "config.diagnostics.rules.description": "Rule levels, e.g. `{ \"unused-argument\": \"off\", \"fivem/citizen-prefix\": \"warning\" }`. The levels a `qbxlint.toml` in the workspace sets take precedence, so the editor and CI stay in sync.",

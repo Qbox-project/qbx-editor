@@ -400,6 +400,7 @@ function serverSettings(): Record<string, unknown> {
     const config = vscode.workspace.getConfiguration(CONFIG_SECTION);
     return {
         library: config.get<string[]>('library', []),
+        workspace: { ignoreDir: config.get<string[]>('workspace.ignoreDir', []) },
         diagnostics: {
             enable: config.get<boolean>('diagnostics.enable', true),
             workspace: config.get<boolean>('diagnostics.workspace', true),
