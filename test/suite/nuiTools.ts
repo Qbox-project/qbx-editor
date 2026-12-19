@@ -274,14 +274,16 @@ const tests: Test[] = [
         assert.ok(manifest.contributes.menus['qbxLua.resources'].some((entry) => entry.command === 'qbxLua.openNuiPreview'));
         const root = vscode.workspace.workspaceFolders?.[0]?.uri; assert.ok(root);
         const folder = vscode.Uri.joinPath(root, 'myresource');
+        // The tab list can still include a disposed panel until the host delivers its update.
+        const previewOpen = () => tabs().length === 1 && tabs()[0].label === 'myresource — NUI Preview';
         try {
             await vscode.commands.executeCommand('qbxLua.openNuiPreview', folder);
-            await waitFor('command NUI tab', () => tabs().length === 1);
+            await waitFor('command NUI tab', previewOpen);
             await vscode.commands.executeCommand('qbxLua.openNuiPreview', vscode.Uri.joinPath(folder, 'fxmanifest.lua'));
-            assert.equal(tabs().length, 1);
+            await waitFor('command NUI tab reuse', previewOpen);
             await vscode.window.tabGroups.close(tabs(), true); await waitFor('command NUI disposal', () => tabs().length === 0);
             await vscode.commands.executeCommand('qbxLua.openNuiPreview', folder);
-            await waitFor('command NUI reopening', () => tabs().length === 1);
+            await waitFor('command NUI reopening', previewOpen);
         } finally { await vscode.window.tabGroups.close(tabs(), true); }
     }],
 ];
