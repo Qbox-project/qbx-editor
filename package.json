@@ -113,6 +113,15 @@
           "scope": "window",
           "markdownDescription": "%config.library.description%"
         },
+        "qbxLua.workspace.ignoreDir": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "window",
+          "markdownDescription": "%config.workspace.ignoreDir.description%"
+        },
         "qbxLua.diagnostics.enable": {
           "type": "boolean",
           "default": true,

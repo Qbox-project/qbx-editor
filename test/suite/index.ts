@@ -96,6 +96,25 @@ const tests: Test[] = [
         },
     ],
     [
+        'workspace.ignoreDir clears and restores diagnostics without a restart',
+        async () => {
+            const uri = workspaceFile('myresource/server/main.lua');
+            const reported = () => vscode.languages.getDiagnostics(uri).some((d) => d.source === 'qbx-lint');
+            const config = vscode.workspace.getConfiguration('qbxLua');
+            const key = 'workspace.ignoreDir';
+            const previous = config.inspect<string[]>(key)?.globalValue;
+            assert.deepEqual(config.get(key), []);
+            await waitFor('initial diagnostics', () => reported() || undefined);
+            try {
+                await config.update(key, ['myresource/server/*.lua'], vscode.ConfigurationTarget.Global);
+                await waitFor('ignored diagnostics to clear', () => !reported() || undefined);
+            } finally {
+                await config.update(key, previous, vscode.ConfigurationTarget.Global);
+            }
+            await waitFor('diagnostics to return', () => reported() || undefined);
+        },
+    ],
+    [
         'hover shows documentation from another resource',
         async () => {
             const document = await vscode.workspace.openTextDocument(workspaceFile('myresource/client/main.lua'));
