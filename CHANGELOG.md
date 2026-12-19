@@ -4,6 +4,17 @@ Notable changes to the Qbox Lua extension. Releases follow the version of the
 [qbx-lua](https://github.com/Qbox-project/qbx-lua) language server they bundle;
 its changes are in that repository's release notes.
 
+## Unreleased
+
+- The animation viewer plays `.ycd` clips that combine multiple animations and
+  frames the camera around the motion, including poses on the ground.
+- Open **Textures** in a `.ydr`, `.ydd` or `.yft` to inspect embedded images and
+  export a full-size PNG. Livery fragments with a placeholder quad open on the
+  artwork. The texture view also works without WebGL.
+- Asset viewers use the VS Code interface font with larger labels. Model and
+  animation previews share camera controls, and the details panel can be
+  hidden or viewed below the preview in a narrow editor.
+
 ## 2.0.0
 
 ### Added

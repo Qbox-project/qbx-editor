@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { copyFromWebview, message as errorText, readBounded, record, watchFile } from './assetFiles';
-import { bestMip, MAX_ASSET_BYTES, parseDds, parseYtd, textureLevelSize, textureMip } from './assetFormats';
+import { bestMip, MAX_ASSET_BYTES, parseDds, parseYtd, textureMip } from './assetFormats';
 import type { AssetTexture, TextureEncoding } from './assetTypes';
-import { decodePng, encodePng, MAX_IMAGE_SIDE } from './pngCodec';
+import { decodePng } from './pngCodec';
 import { COMPRESSIONS, encodeTexture, MIPMAPS, type EncodeOptions } from './textureEncode';
 import { getTextureHtml } from './textureHtml';
+import { texturePng } from './textureImage';
 import type { TextureAction, TextureMessage, TextureView } from './textureTypes';
 import { buildDictionary, MAX_TEXTURES, readDictionary, renameTexture, storeTexture, textureHash, textureMemory, textureNameFromFile, textureNameProblem, type StoredTexture } from './textureWrite';
 
@@ -141,16 +142,13 @@ export class TextureDocument implements vscode.CustomDocument {
         const entry = this.entries[index];
         if (!entry) { throw new Error('Choose a supported texture and mip level.'); }
         const { data, stored: _stored, ...texture } = entry;
-        return textureMip({ header: { container: 'RSC7', notes: [] }, bytes: data, textures: [{ ...texture, id: 0, offset: 0, length: data.length }], notes: [] }, 0, mip);
+        return textureMip({ bytes: data, textures: [{ ...texture, id: 0, offset: 0, length: data.length }] }, 0, mip);
     }
     /** The largest level of a texture as a PNG file. */
     async png(index: number): Promise<Buffer> {
         const entry = this.entries[index];
-        if (!entry?.encoding) { throw new Error(`${entry?.name ?? 'This texture'} uses an encoding that cannot be exported.`); }
-        if (entry.width > MAX_IMAGE_SIDE || entry.height > MAX_IMAGE_SIDE) { throw new Error(`${entry.name} is larger than ${MAX_IMAGE_SIDE} pixels and cannot be exported.`); }
-        const { decodeAssetTexture } = await import('./assetTextureDecode.mjs'), size = textureLevelSize(entry.width, entry.height, entry.encoding);
-        if (entry.data.length < size) { throw new Error(`${entry.name} is not stored completely in this file.`); }
-        return encodePng({ width: entry.width, height: entry.height, rgba: decodeAssetTexture(entry.data.subarray(0, size), entry.width, entry.height, entry.encoding, MAX_IMAGE_SIDE * MAX_IMAGE_SIDE) });
+        if (!entry) { throw new Error('Choose a texture to export.'); }
+        return texturePng(entry, entry.data);
     }
     async bytes(): Promise<Buffer> {
         if (this.kind === 'dds') { return readBounded(this.uri, MAX_ASSET_BYTES); }

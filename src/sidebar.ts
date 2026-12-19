@@ -9,10 +9,10 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     { label: 'Maps, models and assets', tools: [
         { label: 'Browse Resource Assets', command: 'qbxLua.openAssets', icon: 'file-media', detail: 'Search a resource\'s files, preview textures and media, and check manifest declarations.' },
         { label: 'Open Map Viewer', command: 'qbxLua.openMapViewer', icon: 'map', detail: 'Read a .ymap or .ytyp: entities, interiors, rooms and copyable coordinates.' },
-        { label: 'Open Model Viewer', command: 'qbxLua.openModelViewer', icon: 'symbol-misc', detail: 'Preview a .ydr, .ydd, .yft or .ybn in 3D.' },
+        { label: 'Open Model Viewer', command: 'qbxLua.openModelViewer', icon: 'symbol-misc', detail: 'Preview a .ydr, .ydd, .yft or .ybn in 3D and inspect embedded textures.' },
         { label: 'Open Texture Viewer', command: 'qbxLua.openTextureViewer', icon: 'file-media', detail: 'Preview the textures of a .ytd or a .dds, and replace, add or delete them from PNG files.' },
         { label: 'New Texture Dictionary', command: 'qbxLua.newTextureDictionary', icon: 'new-file', detail: 'Make a .ytd from PNG files, with mip levels and compression done for you.' },
-        { label: 'Open Animation Dictionary', command: 'qbxLua.openAnimViewer', icon: 'run-all', detail: 'List the clips of a .ycd and copy the code that plays one.' },
+        { label: 'Open Animation Dictionary', command: 'qbxLua.openAnimViewer', icon: 'run-all', detail: 'Play a .ycd clip on a skeleton and copy the Lua code to use it.' },
         { label: 'Add Asset Name List', command: 'qbxLua.addAssetNameList', icon: 'list-flat', detail: 'Turn model hashes back into names with a list of game object names.' },
     ] },
     { label: 'Resources', tools: [

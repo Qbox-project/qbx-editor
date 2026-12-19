@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import type { ModelMeshRange, ModelVec3 } from './modelTypes.js';
+import type { PreviewCamera } from './previewCamera.js';
 
 export type Shading = 'textured' | 'solid' | 'materials' | 'normals';
 export interface RenderOptions { shading: Shading; wireframe: boolean; grid: boolean; box: boolean }
@@ -23,8 +24,13 @@ void main() {
     if (uMode == 2) { outColour = vec4(normal * 0.5 + 0.5, 1.0); return; }
     vec4 base = uColour;
     if (uMode == 1 && uTextured) { base = texture(uTexture, vUv); if (base.a < uAlphaTest) { discard; } }
-    float diffuse = max(dot(normal, uLight), 0.0), fill = max(dot(normal, -uLight), 0.0) * 0.22;
-    outColour = vec4(base.rgb * (0.36 + 0.64 * diffuse + fill), 1.0);
+    // Work in linear light so shadows retain detail in dark textures. A soft rim
+    // separates the silhouette from the editor background at grazing angles.
+    float diffuse = max(dot(normal, uLight), 0.0);
+    float ambient = 0.44 + 0.12 * normal.z;
+    float rim = pow(1.0 - clamp(dot(normal, normalize(uEye - vWorld)), 0.0, 1.0), 3.0);
+    vec3 linear = pow(base.rgb, vec3(2.2)) * (ambient + 0.65 * diffuse) + vec3(0.045 * rim);
+    outColour = vec4(pow(linear, vec3(1.0 / 2.2)), 1.0);
 }`;
 const CUTOUT = /cutout|decal|alpha|glass|fence|trees|grass|hair|screendoor/;
 
@@ -60,15 +66,11 @@ export class ModelRenderer {
     private readonly lines: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; colour: [number, number, number, number] }[] = [];
     private min: ModelVec3 = [-1, -1, -1];
     private max: ModelVec3 = [1, 1, 1];
-    private target: ModelVec3 = [0, 0, 0];
-    private distance = 5;
-    private azimuth = -1.9;
-    private elevation = 0.38;
     private pending = 0;
     options: RenderOptions = { shading: 'textured', wireframe: false, grid: true, box: false };
 
-    constructor(private readonly canvas: HTMLCanvasElement) {
-        const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+    constructor(private readonly canvas: HTMLCanvasElement, private readonly camera: PreviewCamera) {
+        const gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
         if (!gl) { throw new Error('WebGL 2 is not available in this editor window, so the 3D preview cannot be drawn.'); }
         this.gl = gl;
         const compile = (type: number, source: string): WebGLShader => {
@@ -87,7 +89,7 @@ export class ModelRenderer {
         gl.enable(gl.DEPTH_TEST);
     }
     get triangles(): number { return this.meshes.reduce((sum, mesh) => sum + mesh.indexCount / 3, 0); }
-    private clearMeshes(): void {
+    clearMeshes(): void {
         const gl = this.gl;
         for (const mesh of this.meshes) { gl.deleteVertexArray(mesh.fill); if (mesh.lines) { gl.deleteVertexArray(mesh.lines); } gl.deleteBuffer(mesh.vertices); mesh.elements.forEach((buffer) => gl.deleteBuffer(buffer)); }
         for (const line of this.lines) { gl.deleteVertexArray(line.vao); gl.deleteBuffer(line.buffer); }
@@ -133,8 +135,8 @@ export class ModelRenderer {
     private buildGuides(): void {
         const { min, max } = this, size = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 0.01);
         const step = 10 ** Math.floor(Math.log10(size / 2)), cx = Math.round((min[0] + max[0]) / 2 / step) * step, cy = Math.round((min[1] + max[1]) / 2 / step) * step;
-        const half = Math.ceil(size * 0.75 / step) * step, grid: number[] = [];
-        for (let offset = -half; offset <= half + step / 2; offset += step) { grid.push(cx + offset, cy - half, min[2], cx + offset, cy + half, min[2], cx - half, cy + offset, min[2], cx + half, cy + offset, min[2]); }
+        const half = Math.ceil(size * 0.75 / step) * step, grid: number[] = [], floor = min[2] - size * 0.002;
+        for (let offset = -half; offset <= half + step / 2; offset += step) { grid.push(cx + offset, cy - half, floor, cx + offset, cy + half, floor, cx - half, cy + offset, floor, cx + half, cy + offset, floor); }
         const box: number[] = [];
         for (const [a, b] of [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) {
             for (const corner of [a, b]) { box.push(corner & 1 ? max[0] : min[0], corner & 2 ? max[1] : min[1], corner & 4 ? max[2] : min[2]); }
@@ -155,37 +157,19 @@ export class ModelRenderer {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
         this.textures.set(key, texture); this.invalidate();
     }
-    resetView(): void {
-        const radius = Math.max(Math.hypot(...this.max.map((value, axis) => value - this.min[axis])) / 2, 0.01);
-        this.target = [0, 1, 2].map((axis) => (this.min[axis] + this.max[axis]) / 2) as ModelVec3;
-        this.distance = radius / Math.sin(Math.PI / 8) * 1.08; this.azimuth = -1.9; this.elevation = 0.38;
-        this.invalidate();
-    }
-    orbit(dx: number, dy: number): void {
-        this.azimuth -= dx * 0.008; this.elevation = Math.max(-1.55, Math.min(1.55, this.elevation + dy * 0.008)); this.invalidate();
-    }
-    pan(dx: number, dy: number): void {
-        const eye = this.eye(), forward = normalize([this.target[0] - eye[0], this.target[1] - eye[1], this.target[2] - eye[2]]), right = normalize(cross(forward, [0, 0, 1])), up = cross(right, forward);
-        const scale = this.distance * 2 * Math.tan(Math.PI / 8) / Math.max(this.canvas.clientHeight, 1);
-        this.target = [0, 1, 2].map((axis) => this.target[axis] - right[axis] * dx * scale + up[axis] * dy * scale) as ModelVec3;
-        this.invalidate();
-    }
-    zoom(factor: number): void { this.distance = Math.max(1e-3, Math.min(1e6, this.distance * factor)); this.invalidate(); }
-    private eye(): ModelVec3 {
-        const horizontal = Math.cos(this.elevation) * this.distance;
-        return [this.target[0] + horizontal * Math.cos(this.azimuth), this.target[1] + horizontal * Math.sin(this.azimuth), this.target[2] + Math.sin(this.elevation) * this.distance];
-    }
     invalidate(): void {
         if (!this.pending) { this.pending = requestAnimationFrame(() => { this.pending = 0; this.draw(); }); }
     }
     draw(): void {
         const gl = this.gl, canvas = this.canvas, ratio = window.devicePixelRatio || 1;
+        if (!canvas.clientWidth || !canvas.clientHeight) { return; }
         const width = Math.max(1, Math.round(canvas.clientWidth * ratio)), height = Math.max(1, Math.round(canvas.clientHeight * ratio));
         if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-        const background = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [31, 31, 31];
-        gl.viewport(0, 0, width, height); gl.clearColor(background[0] / 255, background[1] / 255, background[2] / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        const eye = this.eye(), matrix = multiply(perspective(Math.PI / 4, width / height, this.distance / 200, this.distance * 200), lookAt(eye, this.target, [0, 0, 1]));
-        const light = normalize([eye[0] - this.target[0] + 0.4 * this.distance, eye[1] - this.target[1] + 0.2 * this.distance, eye[2] - this.target[2] + 0.9 * this.distance]);
+        gl.viewport(0, 0, width, height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        this.camera.resize(width, height);
+        const { eye, target, distance, field, up } = this.camera;
+        const matrix = multiply(perspective(field, width / height, distance / 200, distance * 200), lookAt(eye, target, up));
+        const light = normalize([eye[0] - target[0] + 0.4 * distance, eye[1] - target[1] + 0.2 * distance, eye[2] - target[2] + 0.9 * distance]);
         gl.useProgram(this.program);
         gl.uniformMatrix4fv(this.uniforms.uViewProjection, false, matrix); gl.uniform3fv(this.uniforms.uEye, eye); gl.uniform3fv(this.uniforms.uLight, light); gl.uniform1i(this.uniforms.uTexture, 0);
         const { shading } = this.options;
@@ -217,7 +201,7 @@ export class ModelRenderer {
         }
         this.lines.forEach((line, index) => {
             if ((index === 0 && !this.options.grid) || (index === 1 && !this.options.box)) { return; }
-            if (line.colour[3] < 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+            if (line.colour[3] < 1) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
             gl.uniform4f(this.uniforms.uColour, ...line.colour); gl.bindVertexArray(line.vao); gl.drawArrays(gl.LINES, 0, line.count); gl.disable(gl.BLEND);
         });
         gl.bindVertexArray(null);

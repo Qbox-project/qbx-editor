@@ -1,6 +1,6 @@
 # Model viewer
 
-Click a `.ydr`, `.ydd`, `.yft` or `.ybn` file in the Explorer, or run **FiveM: Open Model Viewer**. The file opens in a 3D preview that refreshes when the file changes on disk. The preview is read-only and local: nothing is uploaded, and no game archive is read.
+Click a `.ydr`, `.ydd`, `.yft` or `.ybn` file in the Explorer or run **FiveM: Open Model Viewer**. Use **3D model** to examine the geometry and **Textures** to inspect images embedded in the selected drawable. The viewer runs locally, leaves the model unchanged and refreshes when the file changes on disk.
 
 ## Controls
 
@@ -10,7 +10,9 @@ Click a `.ydr`, `.ydd`, `.yft` or `.ybn` file in the Explorer, or run **FiveM: O
 | Shift-drag or right-drag | Pan |
 | Scroll, `+`, `-` | Zoom |
 | Arrow keys | Orbit in steps |
+| Camera menu | Choose Perspective, Front, Right, Back, Left or Top |
 | `0` or **Reset view** | Frame the model again |
+| **Details** | Show or hide the inspector beside the model or below it in a narrow editor |
 
 Z is up. The green axis points north (+Y), the red axis east (+X). The axes start at the model's origin, which is the pivot scripts use when attaching or placing it. A collision file in world coordinates has no origin nearby, so its axes sit at the centre of its floor.
 
@@ -22,11 +24,21 @@ Z is up. The green axis points north (+Y), the red axis east (+X). The axes star
 | `.ydd` | Each drawable of the dictionary, chosen from a list. |
 | `.yft` | The main drawable of the fragment. Damaged variants, glass, cloth and physics are not shown. |
 
-The detail panel lists the size and bounding box, the triangles and vertices of the shown detail level, the distances of all detail levels, embedded textures, and whether the model has a skeleton or lights. **Copy size** and **Copy box** give the dimensions as `vec3` values; **Copy model** gives a backtick hash.
+The inspector lists the model size, bounding box, triangles and vertices of the selected detail level, distances of all detail levels, materials, skeleton and lights. **Copy size** and **Copy box** give the dimensions as `vec3` values. **Copy model** gives a Lua backtick hash or a numeric hash.
 
-**Shading** switches between textured, solid, one colour per material, and normals. **Wireframe**, **Grid** and **Bounding box** are overlays.
+The shading menu switches between textured, solid, one colour per material, and normals. **Wireframe**, **Grid** and **Bounds** are overlays.
 
-### Textures
+### Embedded textures
+
+Select **Textures** to see every image in the drawable's texture dictionary, including images unused by the materials. You can also click an embedded texture name under **Materials** to open that image directly. A `.ydd` can have different sets of images for each drawable.
+
+Search by name, dimensions, format or a known shader input such as `diffuse`, `normal` or `specular`. Choose an available mip level, inspect **RGBA**, **RGB** or **Alpha**, and switch between a checkerboard, light or dark background. **Fit** shows the entire image. **100%** and **200%** let you examine individual pixels. **Copy name** and **Copy hash** use the selected texture.
+
+**Export as PNG** saves the full-size image with all channels, independent of the displayed mip, background or zoom. Export supports decodable 2D textures up to 4096 × 4096. Previews use up to one megapixel. If an image within the export limit lacks a small mip, the viewer makes a reduced preview in memory.
+
+The texture view opens first when the drawable has embedded images and no geometry, when WebGL 2 is unavailable, or when the highest detail level of a `.yft` has at most two triangles. This makes the artwork in livery fragments easy to find even when the mesh is just a rectangle. You can switch back to **3D model** at any time.
+
+### Texturing the 3D model
 
 Each material's diffuse texture is looked up by name, in this order:
 
@@ -35,7 +47,7 @@ Each material's diffuse texture is looked up by name, in this order:
 3. a `.ytd` with the model's name,
 4. other `.ytd` files of the resource, the model's own folder first.
 
-At most 16 dictionaries are opened per model. The Materials list says where each texture was found, or that it was not found in the resource: base-game textures are not available, and those materials are drawn in their material colour. Textures are previewed at 512 pixels or less. Materials whose shader is a cutout, decal, glass, fence, foliage or hair shader discard transparent texels; other blending, normal maps, specular maps and tinting are not reproduced, so the preview shows shape and base colour, not the in-game result.
+The renderer searches up to 16 dictionaries per model and prefers mips with a longest side of 512 pixels or less. **Materials** lists external sources and missing diffuse textures. Base-game archives are outside the search. Cutout, decal, glass, fence, foliage and hair shaders discard transparent texels. The preview shows shape and base colour and omits other blending, normal mapping, specular effects and tinting.
 
 ## Collision
 
@@ -49,8 +61,8 @@ Surface types are shown by number. The game's material names are not bundled.
 - Legacy and Gen9 (GTA V Enhanced) models: `.ydr`/`.ydd` resource versions 165 and 159, `.yft` versions 162 and 171. A note under the Materials list says when a file uses the Gen9 layout. Other resource versions are rejected with the version named.
 - Gen9 geometry with indices wider than 16 bits is not shown, and a Gen9 normal stored in a packed 10-bit format is replaced by a normal computed from the triangles. Neither occurred in the files checked.
 - A detail level of at most 4 million vertices; a collision file of at most 3 million triangles.
-- 4,096 drawables per dictionary, 1,024 materials per drawable, 96 textures per model.
-- WebGL 2 is required. When it is unavailable the panel still lists the model's details and says why nothing is drawn.
+- Up to 4,096 drawables per dictionary and 1,024 materials per drawable. The 3D renderer loads up to 96 diffuse textures. The texture viewer lists up to 2,048 images per embedded dictionary.
+- Only the 3D canvas requires WebGL 2. Model details and the embedded texture viewer work without it.
 
 ## Format sources
 

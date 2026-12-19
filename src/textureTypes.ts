@@ -1,6 +1,8 @@
 import type { AssetTexture, TextureEncoding } from './assetTypes';
 import type { EncodeOptions } from './textureEncode';
 
+export interface PreviewTexture extends AssetTexture { scaled?: boolean; usage?: string }
+
 export interface TextureView {
     snapshotId: string; title: string; path: string; dictionary: string; kind: 'ytd' | 'dds'; textures: AssetTexture[]; notes: string[];
     /** Why the file cannot be edited; absent when it can. */

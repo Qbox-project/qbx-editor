@@ -53,7 +53,7 @@ The language server is included. You can work on a single resource or an entire
 | Lua utilities | Calculate joaat hashes, pick RGB/hex colors, and convert JSON into an editable Lua table. |
 | Resource assets | Browse files, preview supported media and GTA textures, and inspect asset references and manifest issues. |
 | Map viewer | Click a `.ymap` or `.ytyp` to read entities, interiors, rooms and car generators, pick points on a top-down map and copy coordinates as Lua. |
-| Model viewer | Click a `.ydr`, `.ydd`, `.yft` or `.ybn` for a textured 3D preview or the collision mesh. |
+| Model viewer | Open a `.ydr`, `.ydd` or `.yft` in 3D, inspect embedded textures and export them as PNG. Open a `.ybn` to see the collision mesh. |
 | Animation dictionaries | Click a `.ycd` to play its clips on a skeleton and copy the Lua that plays one. |
 | Texture viewer and editor | Click a `.ytd` or `.dds` to preview every texture and copy names. Replace, add or delete textures of a `.ytd` from PNG files; mip levels and compression are done for you. |
 | FiveM sidebar | Find the resources of your workspace and every tool behind one Activity Bar icon. |
@@ -390,17 +390,18 @@ List**. See the [map viewer guide](docs/map-viewer.md).
 ## Preview models and collision in 3D
 
 Click a `.ydr`, `.ydd`, `.yft` or `.ybn` file, or run **FiveM: Open Model
-Viewer**. Models are drawn with their diffuse textures, found in the file itself
-or in the resource's texture dictionaries; collision files are coloured by
-surface type. Switch detail levels and shading, overlay a wireframe, grid or
-bounding box, and copy the model's size. Legacy and Gen9 (GTA V Enhanced) model
-layouts are both read. See the [model viewer guide](docs/model-viewer.md).
+Viewer**. Switch camera angles, detail levels and shading, overlay a wireframe,
+grid or bounding box, and copy the model's size. Choose **Textures** to browse
+embedded images, check the alpha channel or export a full-size PNG. The 3D view
+also looks for diffuse textures in the resource's texture dictionaries. Collision
+files are coloured by surface type. Legacy and Gen9 (GTA V Enhanced) model layouts
+are both supported. See the [model viewer guide](docs/model-viewer.md).
 
 ## Find animation names
 
 Click a `.ycd` file, or run **FiveM: Open Animation Dictionary**. The viewer lists
-every clip with its length and frame rate and plays the selected one on a ped
-skeleton, with scrubbing, frame stepping and speed control. It copies the
+the clips and plays the selected one on a ped skeleton, including clips that
+combine multiple animations. Scrub, step by frame or change speed. Copy the
 dictionary name, the clip name, the current phase, an `ox_lib` `lib.playAnim`
 call or a native snippet. See the [animation dictionary guide](docs/animation-viewer.md).
 

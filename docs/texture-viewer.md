@@ -4,13 +4,15 @@ Click a `.ytd` or `.dds` file in the Explorer, or run **FiveM: Open Texture View
 
 ## Viewing
 
-Search by name, size or format. For the selected texture, choose a **Mip** level, the **Channels** to show (RGBA, RGB or alpha alone) and the **Scale** (fit or 100%). The checkerboard shows through transparent texels. The header shows how much texture memory the dictionary uses; above 16 MiB, FiveM reports a dictionary as an oversized asset.
+For files with several textures, search by name, size or format. Press Enter to open the first match. Choose a **Mip** level, **Channels** (RGBA, RGB or alpha alone), **Scale** (fit, 100% or 200%) and **Background** (checkerboard, dark or light). The header shows how much texture memory the dictionary uses. FiveM reports dictionaries above 16 MiB as oversized.
+
+**Details** shows or hides the texture list and actions. In a narrow editor they move below the preview. For textures embedded in a `.ydr`, `.ydd` or `.yft`, open **Textures** in the [model viewer](model-viewer.md#embedded-textures).
 
 | Action | Result |
 | --- | --- |
-| **Copy dictionary name** | The file name without `.ytd`, the name `RequestStreamedTextureDict` takes |
+| **Copy dictionary** | The file name without `.ytd`, the name `RequestStreamedTextureDict` takes |
 | **Copy name** | The texture's name |
-| **Copy dictionary and name** | `'dictionary', 'texture'`, the first two arguments of `DrawSprite` |
+| **Copy both** | `'dictionary', 'texture'`, the first two arguments of `DrawSprite` |
 | **Copy hash** | The texture name's hash as `0x1A2B3C4D` |
 | **Export as PNG** | The texture's largest level as a PNG file |
 | **Export all as PNG** | Every texture of the dictionary into a folder you choose |
@@ -34,7 +36,7 @@ What is done to an image:
 - **Name:** the file name without its extension; spaces and other characters the game's names do not use become `_`.
 - **Everything else stays:** the dictionary keeps its layout (Legacy or Gen9), a replaced texture keeps its usage flags, and textures you did not touch are written back byte for byte.
 
-Two settings above the preview apply to the images you add next:
+Expand **Image import settings** under **Details** to change how the next images are added.
 
 | Setting | Choices |
 | --- | --- |
@@ -46,7 +48,7 @@ Two settings above the preview apply to the images you add next:
 - Images are read from PNG files of any colour type and bit depth, up to 4096 × 4096.
 - Written encodings: BC1, BC3, BC4, BC5, BC7, uncompressed 32-bit and 8-bit. A replaced BC2 (DXT3) texture is written as BC3, which holds the same channels.
 - BC7 textures are written with one of the format's eight block modes. The result is a standard BC7 texture of higher quality than BC3; a slow offline encoder reaches higher quality still.
-- A dictionary that holds a texture array, a cube or volume texture, or a texture whose layout cannot be measured opens read-only, and the header says which texture is the reason.
+- Dictionaries containing texture arrays, cube or volume textures, or layouts the editor cannot measure open read-only. The inspector explains why.
 - `.dds` files are shown and exported, not edited.
 - A dictionary holds at most 2,048 textures and expands to at most 128 MiB.
 - Mip levels above one megapixel are listed but not previewed; pick a smaller one. Some converters leave the smallest mip levels out of a file; those are listed and say so when chosen.

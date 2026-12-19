@@ -3,18 +3,42 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { copyFromWebview, message as errorText, readBounded, record, watchFile } from './assetFiles';
-import { MAX_ASSET_BYTES, parseYtd, textureLevelSize, type TextureData } from './assetFormats';
+import { MAX_ASSET_BYTES, parseYtd, textureMip, type TextureData } from './assetFormats';
 import { assetHash } from './assetInventory';
 import { scanAssetScope, type AssetScope } from './assetScope';
 import { parseBounds, type BoundsFile } from './boundsFormat';
 import { readMapFile } from './mapFormat';
 import { buildLodMesh, LOD_NAMES, parseModel, type ModelDrawable, type ModelFile } from './modelFormat';
 import { getModelHtml } from './modelHtml';
-import type { ModelAction, ModelMessage, ModelTexture, ModelView } from './modelTypes';
+import type { EmbeddedAction, ModelAction, ModelMessage, ModelTexture, ModelView } from './modelTypes';
+import { embeddedPixels, embeddedTextureInfo, texturePng } from './textureImage';
 
 export const MODEL_VIEW_TYPE = 'qbxLua.modelViewer';
 const MAX_TEXTURE_FILES = 16, MAX_TEXTURE_PIXELS = 512, MAX_TEXTURES = 96, MAX_ARCHETYPE_FILES = 64;
 interface TextureSource { label: string; bytes: Buffer; textures: readonly TextureData[] }
+
+// Describe the shader inputs that actually reference each image. Livery art can be entirely unreferenced.
+const MAP_LABELS = new Map([
+    ['Diffuse', 'DiffuseSampler', 'DiffuseTex', 'DiffuseTexture_layer0'],
+    ['Normal', 'BumpSampler', 'NormalSampler', 'BumpTex', 'NormalTex'],
+    ['Specular', 'SpecSampler', 'SpecularSampler', 'SpecTex', 'SpecularTex'],
+    ['Tint palette', 'TintPaletteSampler', 'TintPaletteTex'],
+].flatMap(([label, ...names]) => names.map((name) => [assetHash(name), label] as const)));
+
+function embeddedImages(drawable: ModelDrawable) {
+    const roles = new Map<string, Set<string>>();
+    for (const material of drawable.materials) {
+        for (const { name, parameter } of material.textures) {
+            const role = MAP_LABELS.get(parameter);
+            if (!role) { continue; }
+            const key = name.toLowerCase(), uses = roles.get(key) ?? new Set<string>();
+            uses.add(role); roles.set(key, uses);
+        }
+    }
+    return drawable.textures.map((texture) => ({
+        ...embeddedTextureInfo(texture), usage: [...(roles.get(texture.name.toLowerCase()) ?? [])].join(', '),
+    }));
+}
 
 function count(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
 function previewMip(texture: TextureData): number {
@@ -23,12 +47,10 @@ function previewMip(texture: TextureData): number {
 }
 export function texturePreview(source: TextureSource, texture: TextureData): Omit<ModelTexture, 'name' | 'source'> | undefined {
     if (!texture.encoding) { return undefined; }
-    const mip = previewMip(texture), width = Math.max(1, texture.width >> mip), height = Math.max(1, texture.height >> mip);
-    let offset = texture.offset;
-    for (let level = 0; level < mip; level++) { offset += textureLevelSize(Math.max(1, texture.width >> level), Math.max(1, texture.height >> level), texture.encoding); }
-    const length = textureLevelSize(width, height, texture.encoding);
-    if (width * height > 1024 * 1024 || offset + length > source.bytes.length) { return undefined; }
-    return { width, height, encoding: texture.encoding, data: new Uint8Array(source.bytes.subarray(offset, offset + length)) };
+    try {
+        const { data, ...level } = textureMip(source, texture.id, previewMip(texture));
+        return { ...level, data: new Uint8Array(data) };
+    } catch { return undefined; }
 }
 
 export class ModelEditor implements vscode.Disposable {
@@ -43,14 +65,16 @@ export class ModelEditor implements vscode.Disposable {
     private readonly subscriptions: vscode.Disposable[] = [];
     private readonly loaded = new vscode.EventEmitter<ModelView>();
     private readonly rendered = new vscode.EventEmitter<{ drawable: number; triangles: number }>();
+    private readonly drawn = new vscode.EventEmitter<{ drawable: number; textureId: number; width: number; height: number }>();
     readonly onDidLoad = this.loaded.event;
     readonly onDidRender = this.rendered.event;
+    readonly onDidDrawTexture = this.drawn.event;
     view: ModelView | undefined;
 
     constructor(extensionUri: vscode.Uri, readonly uri: vscode.Uri, private readonly panel: vscode.WebviewPanel) {
         panel.webview.options = { enableScripts: true, enableCommandUris: false, localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist')] };
         panel.webview.html = getModelHtml(panel.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'dist', 'modelWebview.js')).toString(), randomBytes(16).toString('hex'));
-        this.subscriptions.push(watchFile(uri, () => void this.load()), this.loaded, this.rendered,
+        this.subscriptions.push(watchFile(uri, () => void this.load()), this.loaded, this.rendered, this.drawn,
             panel.webview.onDidReceiveMessage((value: unknown) => { void this.handle(value).catch((error) => this.post({ type: 'status', message: errorText(error) })); }),
             panel.onDidDispose(() => this.dispose()));
     }
@@ -142,7 +166,7 @@ export class ModelEditor implements vscode.Disposable {
         if (missing.size) {
             for (const candidate of await this.candidates(source, isCurrent).catch(() => [])) {
                 if (!missing.size || !isCurrent()) { break; }
-                const file = await fs.stat(candidate.path).then((stat) => stat.size > MAX_ASSET_BYTES ? undefined : fs.readFile(candidate.path)).then((bytes) => bytes && parseYtd(bytes), () => undefined);
+                const file = await fs.stat(candidate.path).then((stat) => stat.size > MAX_ASSET_BYTES ? undefined : fs.readFile(candidate.path)).then((bytes) => bytes && parseYtd(bytes)).catch(() => undefined);
                 if (file && isCurrent()) { send({ label: candidate.label, bytes: file.bytes, textures: file.textures }); }
             }
         }
@@ -158,6 +182,40 @@ export class ModelEditor implements vscode.Disposable {
         else if (action.type === 'mesh') { if (count(action.drawable) && count(action.lod) && count(action.requestId)) { this.mesh(action.drawable, action.lod, action.requestId); } }
         else if (action.type === 'textures') { if (count(action.drawable) && count(action.requestId)) { await this.textures(action.drawable, action.requestId); } }
         else if (action.type === 'copy') { const status = await copyFromWebview(action.text, action.label); if (status) { this.post({ type: 'status', message: status }); } }
+        else if (action.type === 'embedded' || action.type === 'pixels' || action.type === 'drawn' || action.type === 'export') {
+            await this.handleEmbedded(action);
+        }
+    }
+    private async handleEmbedded(action: EmbeddedAction): Promise<void> {
+        const model = this.model, generation = this.generation, { snapshotId, drawable } = action;
+        if (!model || !this.view || this.view.snapshotId !== snapshotId || !count(drawable)) { return; }
+        const source = model.drawables[drawable];
+        if (!source) { return; }
+        if (action.type === 'embedded') {
+            this.post({ type: 'embedded', snapshotId, drawable, textures: embeddedImages(source) });
+            return;
+        }
+        const { textureId } = action, { textures } = source, texture = textures[textureId];
+        if (!count(textureId) || !texture) { return; }
+        if (action.type === 'pixels' && count(action.requestId) && count(action.mip)) {
+            const { requestId } = action;
+            try {
+                const data = await embeddedPixels(model.pages.bytes, textures, textureId, action.mip);
+                if (this.current(generation)) { this.post({ type: 'pixels', requestId, data }); }
+            } catch (error) { this.post({ type: 'noPixels', requestId, message: errorText(error) }); }
+        } else if (action.type === 'drawn' && count(action.width) && count(action.height)) {
+            this.drawn.fire({ drawable, textureId, width: action.width, height: action.height });
+        } else if (action.type === 'export' && texture.encoding) {
+            const name = texture.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'texture';
+            const target = await vscode.window.showSaveDialog({ title: 'Export Embedded Texture as PNG', defaultUri: vscode.Uri.joinPath(this.uri, '..', `${name}.png`), filters: { 'PNG image': ['png'] } });
+            if (!target || !this.current(generation)) { return; }
+            if (!/\.png$/i.test(target.path)) { throw new Error('Choose a .png file for the exported texture.'); }
+            const data = model.pages.bytes.subarray(texture.offset, texture.offset + texture.length);
+            const png = await texturePng(texture, data);
+            if (!this.current(generation)) { return; }
+            await vscode.workspace.fs.writeFile(target, png);
+            this.post({ type: 'status', message: `Exported ${texture.name}.` });
+        }
     }
     dispose(): void {
         if (this.disposed) { return; }

@@ -1,5 +1,6 @@
 import type { AnimData } from './animFormat';
 import { PED_SKELETON } from './animSkeleton';
+import type { Vec3 } from './previewCamera';
 
 const POSITION = 0, ROTATION = 1;
 /** Local transforms of the ped body bones for every frame: three floats of position and four of rotation per bone. */
@@ -19,12 +20,55 @@ export function buildPedPose(data: AnimData): AnimPose | undefined {
     for (let frame = 0; frame < data.frames; frame++) {
         PED_SKELETON.forEach((bone, index) => {
             const position = positionTracks[index], rotation = rotationTracks[index], to = frame * bones + index;
-            for (let axis = 0; axis < 3; axis++) { pose.positions[to * 3 + axis] = position < 0 ? bone.offset[axis] : data.values[(frame * tracks + position) * 4 + axis]; }
+            for (let axis = 0; axis < 3; axis++) {
+                const value = position < 0 ? bone.offset[axis] : data.values[(frame * tracks + position) * 4 + axis];
+                if (!Number.isFinite(value)) { throw new Error('This animation contains invalid bone positions.'); }
+                pose.positions[to * 3 + axis] = value;
+            }
             const from = (frame * tracks + rotation) * 4, length = rotation < 0 ? 0 : Math.hypot(data.values[from], data.values[from + 1], data.values[from + 2], data.values[from + 3]);
             for (let part = 0; part < 4; part++) { pose.rotations[to * 4 + part] = length > 1e-6 && Number.isFinite(length) ? data.values[from + part] / length : bone.rotation[part]; }
         });
     }
     return pose;
+}
+
+/** Frame the played interval, including head clearance. Sample a bounded number of poses once
+ * so a prone or offset character stays centred without the camera following every movement. */
+export function poseBounds(pose: AnimPose, start: number, end: number): { min: Vec3; max: Vec3; angle: [number, number]; points: Vec3[] } {
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    const points: Vec3[] = [];
+    function include(point: Vec3): void {
+        if (!point.every(Number.isFinite)) { return; }
+        points.push(point);
+        for (let axis = 0; axis < 3; axis++) {
+            min[axis] = Math.min(min[axis], point[axis]); max[axis] = Math.max(max[axis], point[axis]);
+        }
+    }
+    const fps = pose.duration > 0 ? (pose.frames - 1) / pose.duration : 0;
+    const steps = Math.max(1, Math.min(64, Math.ceil((end - start) * fps)));
+    const world = new Float32Array(pose.names.length * 3), turns = new Float32Array(pose.names.length * 4);
+    for (let step = 0; step <= steps; step++) {
+        poseWorld(pose, (start + (end - start) * step / steps) * fps, world, turns);
+        for (let bone = 0; bone < pose.names.length; bone++) {
+            include([world[bone * 3], world[bone * 3 + 1], world[bone * 3 + 2]]);
+            if (pose.names[bone] === 'SKEL_Head') {
+                const [x, y, z] = headCenter(world, turns, bone);
+                for (let corner = 0; corner < 8; corner++) {
+                    include([x + (corner & 1 ? 0.1 : -0.1), y + (corner & 2 ? 0.1 : -0.1), z + (corner & 4 ? 0.1 : -0.1)]);
+                }
+            }
+        }
+    }
+    if (!points.length) { throw new Error('The skeleton has no finite positions.'); }
+    const [x, y, z] = max.map((value, axis) => value - min[axis]);
+    const prone = z < Math.max(x, y) * 0.75;
+    return { min, max, points, angle: prone ? [y > x ? -0.24 : 1.32, 0.68] : [1.05, 0.18] };
+}
+
+/** The head is centred ten centimetres along the head joint's local +X axis. */
+export function headCenter(world: Float32Array, turns: Float32Array, head: number): Vec3 {
+    const x = turns[head * 4], y = turns[head * 4 + 1], z = turns[head * 4 + 2], w = turns[head * 4 + 3];
+    return [world[head * 3] + 0.1 * (1 - 2 * (y * y + z * z)), world[head * 3 + 1] + 0.2 * (x * y + w * z), world[head * 3 + 2] + 0.2 * (x * z - w * y)];
 }
 
 /** World positions of every bone at a fractional frame, three floats per bone, blending the two nearest frames. */

@@ -228,9 +228,11 @@ function draw(): void {
     const foreground = themeColor('--vscode-foreground', '#ccc'), faint = themeColor('--vscode-panel-border', '#444'), accent = themeColor('--vscode-focusBorder', '#007fd4');
     const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((size) => size * plot.scale >= 70) ?? 10000;
     const [left, top] = toWorld(0, 0), [right, bottom] = toWorld(width, height);
-    context.lineWidth = 1; context.strokeStyle = faint; context.fillStyle = themeColor('--vscode-descriptionForeground', '#999'); context.font = '10px sans-serif';
+    const font = getComputedStyle(canvas), baseline = parseFloat(font.fontSize) + 1;
+    context.lineWidth = 1; context.strokeStyle = faint; context.fillStyle = themeColor('--vscode-descriptionForeground', '#999');
+    context.font = `${font.fontSize} ${font.fontFamily}`;
     context.beginPath();
-    for (let x = Math.ceil(left / step) * step; x <= right; x += step) { const [sx] = toScreen(x, 0); context.moveTo(Math.round(sx) + 0.5, 0); context.lineTo(Math.round(sx) + 0.5, height); context.fillText(String(x), sx + 3, 11); }
+    for (let x = Math.ceil(left / step) * step; x <= right; x += step) { const [sx] = toScreen(x, 0); context.moveTo(Math.round(sx) + 0.5, 0); context.lineTo(Math.round(sx) + 0.5, height); context.fillText(String(x), sx + 3, baseline); }
     for (let y = Math.ceil(bottom / step) * step; y <= top; y += step) { const [, sy] = toScreen(0, y); context.moveTo(0, Math.round(sy) + 0.5); context.lineTo(width, Math.round(sy) + 0.5); context.fillText(String(y), 3, sy - 3); }
     context.globalAlpha = 0.5; context.stroke(); context.globalAlpha = 1;
     if (!hidden.has('rooms')) {
@@ -244,7 +246,7 @@ function draw(): void {
                 if (!limbo) { context.globalAlpha = 0.1; context.fillStyle = groupColor(interior.group); context.fill(); context.globalAlpha = 1; }
                 context.stroke(); context.setLineDash([]);
                 const [cx, cy] = toScreen(room.center[0], room.center[1]);
-                if (!limbo && Math.max(room.size[0], room.size[1]) * plot.scale > 60) { context.fillStyle = foreground; context.font = '11px sans-serif'; context.textAlign = 'center'; context.fillText(room.name, cx, cy); context.textAlign = 'start'; }
+                if (!limbo && Math.max(room.size[0], room.size[1]) * plot.scale > 60) { context.fillStyle = foreground; context.textAlign = 'center'; context.fillText(room.name, cx, cy); context.textAlign = 'start'; }
             }
         }
     }
@@ -382,7 +384,8 @@ function showTab(tab: Tab): void {
 }
 function renderAll(): void {
     if (!view) { return; }
-    element('title').textContent = view.title; element('path').textContent = view.path;
+    element('title').textContent = view.title; element('title').title = view.path;
+    element('path').title = view.path; element('path').hidden = false;
     element('export').textContent = view.source === 'xml' ? 'Edit as text' : 'Open as XML';
     element('facts').replaceChildren(...view.facts.flatMap((row) => [node('dt', row.name), node('dd', row.value)]));
     element('notes').replaceChildren(...view.notes.map((note) => node('li', note)));
@@ -412,7 +415,7 @@ window.addEventListener('message', (event: MessageEvent<MapMessage>) => {
         status(`${view.kind === 'ymap' ? 'Map data' : 'Archetype definitions'} loaded. The view refreshes when the file changes on disk.`);
         vscode.postMessage({ type: 'loaded', snapshotId: view.snapshotId });
     } else if (message?.type === 'error') {
-        view = undefined; element('loading').hidden = true; element('error').hidden = false; element('error').textContent = message.message;
+        view = undefined; element('path').hidden = true; element('loading').hidden = true; element('error').hidden = false; element('error').textContent = message.message;
         showTab('overview'); status('This file could not be read as map data.');
     } else if (message?.type === 'status') { status(message.message); }
     else if (message?.type === 'surfaces' && message.requestId === surfaceRequest && picked) {
@@ -432,6 +435,7 @@ element('entity-search').addEventListener('input', () => { state.entityQuery = e
 element('entity-group').addEventListener('change', () => { entityGroup = Number(element<HTMLSelectElement>('entity-group').value); entities.reset(); entities.render(filteredEntities()); });
 element('archetype-search').addEventListener('input', () => { state.archetypeQuery = element<HTMLInputElement>('archetype-search').value.slice(0, 256); archetypes.reset(); archetypes.render(filteredArchetypes()); save(); });
 element('reload').addEventListener('click', () => vscode.postMessage({ type: 'reload' }));
+element('path').addEventListener('click', () => { if (view) { copy(view.path, 'file path'); } });
 element('export').addEventListener('click', () => vscode.postMessage({ type: 'exportXml' }));
 element('plot-fit').addEventListener('click', fit); element('plot-in').addEventListener('click', () => zoom(1.4)); element('plot-out').addEventListener('click', () => zoom(1 / 1.4));
 vscode.postMessage({ type: 'ready' });

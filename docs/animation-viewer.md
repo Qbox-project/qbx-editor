@@ -1,47 +1,53 @@
 # Animation dictionary viewer
 
-Click a `.ycd` file in the Explorer, or run **FiveM: Open Animation Dictionary**. The viewer lists the clips of the dictionary, plays the selected clip on a skeleton, and gives you the two names a script needs to play it: the dictionary name, which is the file name without `.ycd`, and the clip name.
+Click a `.ycd` file in the Explorer or run **FiveM: Open Animation Dictionary**. The first clip starts playing automatically. For a dictionary with several clips, search by name or hash and select a result. Press Enter in the search box to play the first match.
+
+**Details** shows or hides the clip list, timing, copy actions and Lua code. In a narrow editor these appear below the preview. The viewer is local and read-only. It refreshes when the file changes on disk.
 
 ## Playback
 
-The selected clip is drawn as a ped skeleton: left limbs in one colour, right limbs in another, spine and head in the text colour. The grid is the ground the ped stands on, one metre below its origin, and the green arrow points the way the ped faces.
+The camera frames the movement in the clip, including poses on the ground. The legend identifies the ped's left and right limbs. The grid sits one metre below the ped's origin and the green arrow marks the forward axis.
 
 | Input | Action |
 | --- | --- |
-| **Play** / **Pause**, or Space on the figure | Start and stop |
-| Slider | Move through the clip |
-| Left and right arrow keys on the figure | Step one frame |
-| **Speed**, **Loop** | Playback rate and repeat |
-| Drag, scroll | Orbit and zoom |
-| **Copy phase** | The current position as a number from 0 to 1, as `GetEntityAnimCurrentTime` reports it and `startPhase` takes it |
+| Play or pause button, or Space with the figure focused | Start or pause playback |
+| Timeline | Pause and scrub to a position |
+| Previous or next frame button, or ← and → on the figure | Step one frame |
+| Speed menu and **Loop** | Change the preview speed and repeat setting |
+| Drag, Shift-drag or right-drag | Orbit, or pan with Shift or the right button |
+| Scroll, `+` or `-` | Zoom |
+| Camera menu | Choose Perspective, Front, Right, Back, Left or Top |
+| **Reset view** or `0` | Restore the starting angle and fit the figure |
+| **Copy phase** | Copy the position from 0 to 1 for `startPhase` or comparison with `GetEntityAnimCurrentTime` |
 
-The read-out shows time, frame and phase. A clip that is a single pose is drawn without playback.
+The timeline shows elapsed time and length at normal playback speed. A single pose appears as a still figure.
 
-Bones come from the clip's own tracks. A bone the clip does not animate keeps its bind pose; a bone it rotates without storing a position uses the standard ped bind offset, and the detail panel says how many bones that applies to. Face, helper and prop bones are animated in many clips but are not drawn. A clip that animates something other than the standard ped skeleton, such as an animal, a vehicle or a prop, is decoded and reported, but has no figure.
+### Clips with multiple animations
+
+A clip can use one animation for the body and another for the hands. The viewer plays the entries together, using each entry's start, end and rate. A shorter entry repeats over the clip. When two entries set the same bone's position or rotation, the preview uses the last one for that track. **Animations** shows the entry count and **Frames** describes the combined timeline.
+
+A bone without an animated transform keeps its bind pose. **Preview details** lists any assumptions about missing positions and any bones omitted from the figure. You can still copy names and code for clips that animate an animal, vehicle or prop.
 
 ## Names and snippets
 
-Search by clip name or hash. Select a clip to see its length, frame count and frame rate, and to copy:
+The dictionary name comes from the file name without `.ycd`. The clip name comes from inside the file.
 
 | Action | Result |
 | --- | --- |
-| **Copy dictionary name** | `anim@heists@box_carry@` |
-| **Copy clip name** / **Copy both** | `idle`, or `'anim@heists@box_carry@', 'idle'` |
-| **Copy ox_lib call** | `lib.playAnim(cache.ped, 'dictionary', 'clip')` |
-| **Copy natives** | `RequestAnimDict`, a wait for `HasAnimDictLoaded`, `TaskPlayAnim` and `RemoveAnimDict` |
+| **Copy dictionary** | `anim@heists@box_carry@` |
+| **Copy clip** | `idle` |
+| **Copy both** | `'anim@heists@box_carry@', 'idle'` |
+| **ox_lib** → **Copy code** | `lib.playAnim(cache.ped, 'dictionary', 'clip')` |
+| **Natives** → **Copy code** | `RequestAnimDict`, a wait for `HasAnimDictLoaded`, `TaskPlayAnim` and `RemoveAnimDict` |
 
 The native snippet plays the clip once with default blend speeds. Change the flag argument of `TaskPlayAnim` for looping, upper-body or movement-enabled playback.
 
-A clip's length is its time range divided by its rate, which is how long the game plays it. Poses made as emotes are often a few frames long or carry a very low rate; the viewer shows the rate when it is not 1.
-
-The view refreshes when the file changes on disk. It is read-only and local.
-
 ## Limits
 
-- Files up to 64 MiB; RSC7 pages expanding to at most 128 MiB; at most 20,000 clips; four million decoded values per animation (frames times tracks).
-- Clip dictionaries of resource version 46.
-- The figure is a skeleton, not a skinned ped: no mesh, clothing or props are drawn, and root motion tracks are not applied.
-- Clips that play a list of animations are listed but not played. Clip tags and properties, such as audio and foot-step events, are not listed.
+- Resource version 46, up to 64 MiB on disk and 128 MiB of expanded RSC7 pages.
+- Up to 20,000 clips and 100,000 animation list entries per file.
+- Up to four million values (frames × tracks) across a clip's source animations and another four million for the combined timeline, with at most 4,096 tracks and 65,535 combined frames.
+- The figure shows the standard ped skeleton. It omits meshes, clothing, face and helper bones, props, root motion and events such as footsteps.
 
 ## Format sources
 

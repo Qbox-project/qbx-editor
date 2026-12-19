@@ -4,6 +4,9 @@ import { assetHash } from '../../src/assetInventory';
 import { parseBounds } from '../../src/boundsFormat';
 import { clipName, MAX_CLIPS, parseClips } from '../../src/clipFormat';
 import { buildLodMesh, parseModel } from '../../src/modelFormat';
+import { decodePng } from '../../src/pngCodec';
+import { embeddedPixels, embeddedTextureInfo, texturePng } from '../../src/textureImage';
+import type { TextureData } from '../../src/assetFormats';
 import { RED_BC1 } from './assets';
 
 type Test = [string, () => void | Promise<void>];
@@ -55,6 +58,16 @@ export function syntheticYdr(options: DrawableOptions = {}, compressed = true): 
     const pages = Buffer.alloc(SYSTEM + GRAPHICS);
     drawable(pages, 0, options);
     return container(165, pages, compressed);
+}
+/** A livery with an optional placeholder quad. The shader never references the embedded artwork. */
+export function syntheticLiveryYft(quad = false): Buffer {
+    const pages = Buffer.alloc(SYSTEM + GRAPHICS), base = 0x1000;
+    pages.writeBigUInt64LE(system(base), 0x30); pages.writeBigUInt64LE(system(0x80), 0x58); pages.write('test_livery\0', 0x80, 'latin1');
+    drawable(pages, base);
+    if (!quad) { pages.writeBigUInt64LE(0n, base + 0x50); }
+    pages.writeBigUInt64LE(system(base + 0x600), base + 0x588); pages.write('stripe_decal\0', base + 0x600, 'latin1');
+    pages[base + 0x5bd] = 2; RED_BC1.copy(pages, SYSTEM + 0x208);
+    return container(162, pages);
 }
 interface Gen9Options { halfFloats?: boolean }
 /** Writes one Gen9 drawable at `base`: the same quad with a tangent between its normal and colour, a tinted material that lists its palette before its diffuse texture, and one embedded BC1 texture. */
@@ -139,6 +152,35 @@ export function syntheticYcd(mutate?: (pages: Buffer) => void): Buffer {
 }
 
 const tests: Test[] = [
+    ['embedded texture previews and PNGs are independent of geometry, shaders and WebGL', async () => {
+        const model = await parseModel(syntheticLiveryYft(), '.yft'), [drawable] = model.drawables, [texture] = drawable.textures;
+        assert.deepEqual(drawable.lods, []); assert.equal(drawable.materials[0].diffuse, 'test_diffuse');
+        const info = embeddedTextureInfo(texture);
+        assert.deepEqual([info.name, info.width, info.height, info.mipCount], ['stripe_decal', 4, 4, 2]);
+        assert.ok(!('offset' in info) && !('length' in info));
+        const level = await embeddedPixels(model.pages.bytes, drawable.textures, 0, 1);
+        assert.deepEqual([level.mip, level.width, level.height, level.encoding], [1, 2, 2, 'BC1']);
+        assert.deepEqual(Buffer.from(level.data), RED_BC1);
+        const png = decodePng(await texturePng(texture, model.pages.bytes.subarray(texture.offset, texture.offset + texture.length)));
+        assert.deepEqual([png.width, png.height, ...png.rgba.slice(0, 4)], [4, 4, 255, 0, 0, 255]);
+        await assert.rejects(embeddedPixels(model.pages.bytes, drawable.textures, 1, 0), /Choose a supported texture/);
+        await assert.rejects(embeddedPixels(model.pages.bytes, drawable.textures, 0, 2), /mip level/);
+        await assert.rejects(embeddedPixels(model.pages.bytes, [{ ...texture, length: 8 }], 0, 1), /not stored/);
+        await assert.rejects(embeddedPixels(model.pages.bytes, [{ ...texture, encoding: undefined }], 0, 0), /supported texture/);
+        const enhanced = await parseModel(syntheticGen9Ydr(), '.ydr');
+        assert.deepEqual(Buffer.from((await embeddedPixels(enhanced.pages.bytes, enhanced.drawables[0].textures, 0, 0)).data), RED_BC1);
+    }],
+    ['a large embedded texture without a small mip gets a bounded preview and a full-size export', async () => {
+        const bytes = Buffer.alloc(2048 * 1024, 127);
+        const texture: TextureData = { id: 0, name: 'mask', width: 2048, height: 1024, offset: 0, length: bytes.length, mipCount: 1, format: 'A8', encoding: 'A8', notes: [] };
+        assert.ok(embeddedTextureInfo(texture).scaled);
+        const level = await embeddedPixels(bytes, [texture], 0, 0);
+        assert.deepEqual([level.width, level.height, level.encoding, level.data[3]], [1024, 512, 'RGBA8', 127]);
+        const png = decodePng(await texturePng(texture, bytes));
+        assert.deepEqual([png.width, png.height, png.rgba[3]], [2048, 1024, 127]);
+        await assert.rejects(embeddedPixels(bytes.subarray(1), [texture], 0, 0), /not stored completely/);
+        await assert.rejects(embeddedPixels(bytes, [{ ...texture, width: 8192 }], 0, 0), /one megapixel/);
+    }],
     ['a legacy drawable yields its geometry, material, embedded texture and bounds', async () => {
         for (const compressed of [true, false]) {
             const model = await parseModel(syntheticYdr({}, compressed), '.ydr'), [prop] = model.drawables;

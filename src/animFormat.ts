@@ -6,6 +6,55 @@ export const TRACK_POSITION = 0, TRACK_ROTATION = 1, TRACK_MOVER_POSITION = 5, T
 export interface AnimTrack { bone: number; track: number }
 /** Per frame and track, four floats: x, y, z of a position or x, y, z, w of a rotation. */
 export interface AnimData { frames: number; duration: number; tracks: AnimTrack[]; values: Float32Array }
+interface AnimLayer { start: number; end: number; rate: number; data: AnimData }
+
+/** Sample a list entry in its own time window. A shorter entry loops, but scrubbing to the
+ * exact end should show the last pose, even with small errors in the file's float32 times. */
+function layerFrame(layer: AnimLayer, time: number, last: boolean): number {
+    const { data, start, end, rate } = layer;
+    if (!data.duration || data.frames < 2) { return 0; }
+    const span = Math.max(0, end - start), elapsed = time * rate;
+    let offset = span ? elapsed % span : 0;
+    if (last && span && elapsed >= span / 2 && Math.min(offset, span - offset) <= 1e-6 * Math.max(end, elapsed)) { offset = span; }
+    return Math.min(1, (start + offset) / data.duration) * (data.frames - 1);
+}
+
+/** Merge only authored tracks, before filling any missing bones from the bind pose.
+ * The last entry writing a particular (bone, track) wins, independently for position and rotation. */
+export function combineAnimations(layers: readonly AnimLayer[], frames: number, duration: number): AnimData {
+    if (!Number.isSafeInteger(frames) || frames < 1 || frames > 0xffff) {
+        throw new Error('The combined animation exceeds the 65,535-frame preview limit.');
+    }
+    const sources = new Map<number, { layer: AnimLayer; index: number }>();
+    for (const layer of layers) {
+        layer.data.tracks.forEach(({ bone, track }, index) => sources.set(bone * 256 + track, { layer, index }));
+        if (sources.size > MAX_TRACKS || frames * sources.size > MAX_ANIMATION_VALUES) {
+            throw new Error('The combined animation exceeds the 4,096-track or four-million-value preview limit.');
+        }
+    }
+    const tracks: AnimTrack[] = [], values = new Float32Array(frames * sources.size * 4);
+    for (const { layer, index } of sources.values()) {
+        const { data } = layer, track = data.tracks[index], target = tracks.length;
+        const rotation = track.track === TRACK_ROTATION || track.track === TRACK_MOVER_ROTATION;
+        tracks.push(track);
+        for (let frame = 0; frame < frames; frame++) {
+            const sample = layerFrame(layer, frames > 1 ? duration * frame / (frames - 1) : 0, frame === frames - 1);
+            const first = Math.floor(sample), blend = sample - first;
+            const a = (first * data.tracks.length + index) * 4, b = (Math.min(first + 1, data.frames - 1) * data.tracks.length + index) * 4;
+            const to = (frame * sources.size + target) * 4;
+            let dot = 0;
+            if (rotation) { for (let part = 0; part < 4; part++) { dot += data.values[a + part] * data.values[b + part]; } }
+            for (let part = 0; part < 4; part++) {
+                values[to + part] = data.values[a + part] * (1 - blend) + data.values[b + part] * (dot < 0 ? -blend : blend);
+            }
+            if (rotation && blend) {
+                const length = Math.hypot(values[to], values[to + 1], values[to + 2], values[to + 3]);
+                if (length > 1e-6) { for (let part = 0; part < 4; part++) { values[to + part] /= length; } }
+            }
+        }
+    }
+    return { frames, duration, tracks, values };
+}
 
 interface Channel { type: number; sequence: number; index: number; quatIndex: number; value: number[]; frames?: Float32Array; frameBits: number; quantum: number; offset: number; lookup?: Float32Array }
 
@@ -30,6 +79,7 @@ function decodeBlock(data: Buffer, frameCount: number, frameOffset: number, fram
     for (let type = 0; type < 9; type++) {
         const count = data.readUInt16LE(listStart + type * 2);
         if (channels.length + count > MAX_CHANNELS || info + count * 2 > data.length) { throw new Error('An animation sequence declares more channels than it holds.'); }
+        if ((channels.length + count) * frameCount > MAX_ANIMATION_VALUES * 4) { throw new Error('An animation sequence exceeds the channel preview limit.'); }
         for (let index = 0; index < count; index++) {
             const packed = data.readUInt16LE(info); info += 2;
             const channel: Channel = { type, sequence: packed >> 2, index: packed & 3, quatIndex: 0, value: [], frameBits: 0, quantum: 0, offset: 0 };
@@ -131,6 +181,7 @@ export function decodeAnimation(pages: ResourcePages, at: number): AnimData {
         const from = pages.optionalPointer(blocks + block * 8, 0x20);
         if (from === undefined || block * limit >= frames) { continue; }
         const length = pages.u32(from + 4), frameCount = pages.u16(from + 0x16);
+        if (frameCount > limit + 1 || frameCount > frames) { throw new Error('An animation sequence exceeds the declared frame count.'); }
         pages.need(from + 0x20, length);
         decodeBlock(pages.bytes.subarray(from + 0x20, from + 0x20 + length), frameCount, pages.u32(from + 0x0c), pages.u16(from + 0x18), pages.u8(from + 0x1e), trackCount, values, block * limit, frames);
     }

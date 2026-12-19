@@ -165,7 +165,7 @@ export async function parseYtd(data: Buffer): Promise<TextureFile> {
     const textures = readTextureDictionary(bytes, system, graphics, 0, header.version === 5);
     return { header, bytes, textures, notes: [header.version === 5 ? 'Gen9/Enhanced YTD layout (RSC7 version 5).' : 'Legacy YTD layout (RSC7 version 13).'] };
 }
-export function textureMip(file: TextureFile, textureId: number, mip: number): { width: number; height: number; encoding: TextureEncoding; data: Buffer } {
+export function textureMip(file: { bytes: Buffer; textures: readonly TextureData[] }, textureId: number, mip: number): { width: number; height: number; encoding: TextureEncoding; data: Buffer } {
     const texture = file.textures[textureId];
     if (!texture || !texture.encoding || !Number.isInteger(mip) || mip < 0 || mip >= texture.mipCount) { throw new Error('Choose a supported texture and mip level.'); }
     const width = Math.max(1, texture.width >> mip), height = Math.max(1, texture.height >> mip);

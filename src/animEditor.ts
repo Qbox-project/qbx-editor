@@ -45,7 +45,7 @@ export class AnimEditor implements vscode.Disposable {
             const title = path.posix.basename(this.uri.path);
             this.file = file;
             this.view = { snapshotId: randomBytes(16).toString('hex'), title, path: this.uri.scheme === 'file' ? this.uri.fsPath : this.uri.toString(true), dictionary: title.replace(/\.ycd$/i, '').toLowerCase(),
-                animations: file.animations, notes: file.notes, clips: file.clips.map((clip, id) => ({ id, name: clip.name, hash: clip.hash, kind: clip.kind, duration: clip.duration, rate: clip.rate, frames: clip.frames, fps: clip.fps, bones: clip.bones, path: clip.path })) };
+                animations: file.animations, notes: file.notes, clips: file.clips.map((clip, id) => ({ id, name: clip.name, hash: clip.hash, kind: clip.kind, duration: clip.duration, rate: clip.rate, frames: clip.frames, fps: clip.fps, bones: clip.bones, parts: clip.parts, path: clip.path })) };
             this.post({ type: 'state', data: this.view });
         } catch (error) {
             if (!this.disposed && generation === this.generation) { this.view = undefined; this.file = undefined; this.post({ type: 'error', message: errorText(error) }); }
@@ -56,7 +56,7 @@ export class AnimEditor implements vscode.Disposable {
         if (!this.file || !clip) { return; }
         try {
             const decoded = decodeClip(this.file, clip);
-            if (!decoded) { this.post({ type: 'noAnimation', requestId, clip: id, message: clip.kind === 'list' ? 'This clip plays a list of animations, which the preview does not combine.' : 'This clip has no animation to preview.' }); return; }
+            if (!decoded) { this.post({ type: 'noAnimation', requestId, clip: id, message: 'This clip has no animation to preview.' }); return; }
             const pose = buildPedPose(decoded.data);
             if (!pose) {
                 const bones = new Set(decoded.data.tracks.map((track) => track.bone)).size;

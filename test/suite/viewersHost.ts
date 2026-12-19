@@ -20,9 +20,9 @@ import { TextureDocument, TextureEditor } from '../../src/textureEditor';
 import { getTextureHtml } from '../../src/textureHtml';
 import type { TextureView } from '../../src/textureTypes';
 import { syntheticYtd } from './assets';
-import { syntheticPedYcd } from './animData';
+import { syntheticLayeredYcd, syntheticPedYcd } from './animData';
 import { mapFixture, syntheticFloorYbn, syntheticMeta, typesFixture } from './mapFixtures';
-import { syntheticYcd, syntheticYdr } from './modelData';
+import { syntheticLiveryYft, syntheticYcd, syntheticYdr } from './modelData';
 import { testImage } from './textureEdit';
 
 type Test = [string, () => void | Promise<void>];
@@ -126,6 +126,19 @@ const tests: Test[] = [
             editor.dispose();
         });
     }],
+    ['livery fragments with no geometry or just a quad open on the embedded texture canvas', async () => {
+        await temporary(async (root) => {
+            for (const quad of [false, true]) {
+                const uri = vscode.Uri.file(path.join(root, quad ? 'quad_livery.yft' : 'test_livery.yft'));
+                await fs.writeFile(uri.fsPath, syntheticLiveryYft(quad));
+                const editor = new ModelEditor(extensionUri(), uri, panel('qbxLua.test.model'));
+                const drawn = await within('The embedded texture canvas', editor.onDidDrawTexture, () => editor.load());
+                assert.equal(editor.view?.drawables[0].lods[0]?.triangles, quad ? 2 : undefined);
+                assert.deepEqual(drawn, { drawable: 0, textureId: 0, width: 4, height: 4 });
+                editor.dispose();
+            }
+        });
+    }],
     ['the animation dictionary viewer lists clips under the dictionary name', async () => {
         await temporary(async (root) => {
             const files = await resource(root), editor = new AnimEditor(extensionUri(), files.clips, panel('qbxLua.test.anim'));
@@ -141,6 +154,16 @@ const tests: Test[] = [
             const uri = vscode.Uri.file(path.join(root, 'test_resource', 'stream', 'ped@test.ycd')), editor = new AnimEditor(extensionUri(), uri, panel('qbxLua.test.anim'));
             const played = await within<{ clip: number; frames: number }>('The first drawn pose', editor.onDidPlay, () => editor.load());
             assert.deepEqual(played, { clip: 0, frames: 2 }); assert.equal(editor.view?.clips[0].name, 'idle_a');
+            editor.dispose();
+        });
+    }],
+    ['a list-only animation dictionary plays its combined ped pose in the webview', async () => {
+        await temporary(async (root) => {
+            const uri = vscode.Uri.file(path.join(root, 'layered.ycd'));
+            await fs.writeFile(uri.fsPath, syntheticLayeredYcd());
+            const editor = new AnimEditor(extensionUri(), uri, panel('qbxLua.test.anim'));
+            const played = await within('The first combined pose', editor.onDidPlay, () => editor.load());
+            assert.deepEqual(played, { clip: 0, frames: 5 }); assert.equal(editor.view?.clips[0].parts, 2);
             editor.dispose();
         });
     }],

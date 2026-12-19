@@ -61,7 +61,7 @@ const assetWebviewOptions = { ...snippetOptions, entryPoints: ['src/assetWebview
     banner: { js: '/*! Contains @bis-toolkit/bcn 1.0.2, GPL-3.0-or-later. See THIRD_PARTY_NOTICES.md and LICENSE. */' } };
 const mapOptions = { ...wizardOptions, entryPoints: ['src/mapEditor.ts'], outfile: 'dist/mapEditor.js' };
 const mapWebviewOptions = { ...snippetOptions, entryPoints: ['src/mapWebview.mts'], outfile: 'dist/mapWebview.js' };
-const modelOptions = { ...wizardOptions, entryPoints: ['src/modelEditor.ts'], outfile: 'dist/modelEditor.js' };
+const modelOptions = { ...wizardOptions, entryPoints: ['src/modelEditor.ts'], outfile: 'dist/modelEditor.js', banner: assetWebviewOptions.banner };
 const modelWebviewOptions = { ...assetWebviewOptions, entryPoints: ['src/modelWebview.mts'], outfile: 'dist/modelWebview.js' };
 const textureOptions = { ...wizardOptions, entryPoints: ['src/textureEditor.ts'], outfile: 'dist/textureEditor.js', banner: assetWebviewOptions.banner };
 const textureWebviewOptions = { ...assetWebviewOptions, entryPoints: ['src/textureWebview.mts'], outfile: 'dist/textureWebview.js' };
