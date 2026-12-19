@@ -11,20 +11,35 @@ async function write(uri: vscode.Uri): Promise<void> {
     await vscode.workspace.fs.writeFile(uri, Buffer.from('resource detection fixture\n'));
 }
 
-async function waitFor(what: string, probe: () => boolean): Promise<void> {
+async function waitFor(what: string, probe: () => boolean | Promise<boolean>, interval = 100): Promise<void> {
     const started = Date.now();
-    while (!probe()) {
+    while (!await probe()) {
         if (Date.now() - started > 15000) {
             throw new Error(`timed out waiting for ${what}`);
         }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await new Promise((resolve) => setTimeout(resolve, interval));
     }
+}
+
+// index.ready covers the initial scan. VS Code can still be starting the watcher for a
+// temporary root outside the workspace. Each attempt needs a new path to emit a create event.
+async function waitForWatcher(index: ResourceIndex, root: vscode.Uri): Promise<void> {
+    const probes = vscode.Uri.joinPath(root, '[watch-probes]');
+    const detected = () => index.entries.some((resource) => path.dirname(resource.folder.fsPath) === probes.fsPath);
+    let attempt = 0;
+    await waitFor('resource watcher startup', async () => {
+        if (detected()) { return true; }
+        await write(vscode.Uri.joinPath(probes, `probe_${attempt++}`, 'fxmanifest.lua'));
+        return false;
+    }, 500);
+    await vscode.workspace.fs.delete(probes, { recursive: true });
+    await waitFor('watcher probe removal', () => !detected());
 }
 
 /** Isolated file-system tests; no server process or resource commands are involved. */
 export async function runResourceTests(): Promise<void> {
     const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'qbx-editor-resources-'));
-    const base = vscode.Uri.file(temporary);
+    const base = vscode.Uri.file(await fs.realpath(temporary));
     const firstRoot = vscode.Uri.joinPath(base, '[resources]');
     const secondRoot = vscode.Uri.joinPath(base, '[second-root]');
     let index: ResourceIndex | undefined;
@@ -61,6 +76,7 @@ export async function runResourceTests(): Promise<void> {
         assert.equal(await index.resolve(base), undefined, 'workspace parent is not an action target');
         console.log('  ok   resource discovery handles literal brackets, multiple roots and exact targets');
 
+        await waitForWatcher(index, firstRoot);
         let changes = 0;
         subscription = index.onDidChange(() => changes++);
         await vscode.workspace.fs.delete(vscode.Uri.joinPath(garage, 'fxmanifest.lua'));
