@@ -1201,14 +1201,14 @@
   },
   "devDependencies": {
     "@bis-toolkit/bcn": "1.0.2",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/vscode": "^1.85.0",
-    "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "jsonc-parser": "3.3.1",
-    "marked": "18.4.0",
-    "typescript": "^7.0.2",
+    "marked": "18.4.2",
+    "typescript": "^7.1.2",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1"
   },
