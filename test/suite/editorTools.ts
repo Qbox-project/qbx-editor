@@ -15,6 +15,7 @@ import { CFG_LANGUAGE } from '../../src/serverCfgProvider';
 import { MAX_SQL_FUNCTIONS, SQL_FUNCTIONS_GRAMMAR, SQL_GRAMMAR, SqlHighlighting, boundedFunctions, grammarText, isSqlFunctionName, sqlFunctionsGrammar, sqlGrammar } from '../../src/sqlHighlighting';
 import { hubItems } from '../../src/toolHub';
 import type { Test } from './runner';
+import { watchedTemporary } from './watchedTemporary';
 
 async function temporary<T>(prefix: string, run: (folder: string) => Promise<T>, parent = os.tmpdir()): Promise<T> {
     const folder = await fs.mkdtemp(path.join(parent, prefix));
@@ -181,7 +182,8 @@ const tests: Test[] = [
         assert.deepEqual(offered('local', true), [], 'other words ask nothing of the language server');
         assert.deepEqual(offered('', false), ['qbxconfig']);
     }],
-    ['a file names the resource it lies in, and only folders with Lua files reach the language index', () => temporary('qbx-editor-folders-', async (folder) => {
+    ['a file names the resource it lies in, and only folders with Lua files reach the language index', async () => {
+        const folder = await watchedTemporary('qbx-editor-folders-');
         const root = vscode.Uri.file(path.join(folder, 'workspace'));
         const garage = vscode.Uri.joinPath(root, '[local]', 'garage');
         const inner = vscode.Uri.joinPath(garage, 'vendor_copy', 'inner');
@@ -239,7 +241,7 @@ const tests: Test[] = [
             subscription.dispose();
             index.dispose();
         }
-    })],
+    }],
     ['a restored reference tab is taken over instead of a second one opening', async () => {
         const browser = new ReferenceBrowser(extension().extensionUri, async () => { throw new Error('no server in this test'); });
         const tabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('qbxLua.reference'));

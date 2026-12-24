@@ -82,6 +82,8 @@ async function runRestricted() {
 
 // A profile per run: two runs that share one would hand the second to the window of the first.
 const profile = mkdtempSync(join(tmpdir(), 'qbx-editor-host-'));
+const watched = join(profile, 'watched');
+mkdirSync(watched);
 let failed = false;
 try {
     if (!restrictedOnly) {
@@ -89,6 +91,7 @@ try {
             vscodeExecutablePath: executable,
             extensionDevelopmentPath: root,
             extensionTestsPath: join(root, 'out', 'test', 'suite', 'index.js'),
+            extensionTestsEnv: { QBX_TEST_WATCHED: watched },
             launchArgs: [workspace, '--disable-extensions', '--disable-workspace-trust',
                 `--user-data-dir=${join(profile, 'data')}`, `--extensions-dir=${join(profile, 'extensions')}`],
         });
