@@ -31,6 +31,29 @@ async function waitFor<T>(what: string, probe: () => Promise<T | undefined> | T 
     }
 }
 
+/** Creates nested folders level by level, because VS Code on Linux does not watch what a new folder already contains. */
+async function watchedFolder(root: string, ...names: string[]): Promise<string> {
+    const watched = new Set<string>();
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.watch-probe');
+    const subscription = watcher.onDidCreate((uri) => watched.add(path.basename(path.dirname(uri.fsPath))));
+    try {
+        let folder = root;
+        for (const name of ['', ...names]) {
+            folder = path.join(folder, name);
+            await fs.mkdir(folder, { recursive: true });
+            await waitFor(`${folder} to be watched`, async () => {
+                if (watched.has(path.basename(folder))) { return true; }
+                await fs.writeFile(path.join(folder, `${Date.now()}.watch-probe`), '');
+                return undefined;
+            });
+        }
+        return folder;
+    } finally {
+        subscription.dispose();
+        watcher.dispose();
+    }
+}
+
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 function extension(): vscode.Extension<unknown> {
@@ -295,10 +318,8 @@ const tests: Test[] = [
         const workspace = vscode.workspace.workspaceFolders?.[0];
         assert.ok(workspace, 'the fixture workspace should be open');
         await temporary('qbx-editor-cfg-watch-', async (folder) => {
-            const category = path.join(folder, 'resources', '[cars]');
-            const garage = path.join(category, 'garage', 'fxmanifest.lua'), core = path.join(category, 'core', '__resource.lua');
-            await fs.mkdir(path.dirname(garage), { recursive: true });
-            await fs.mkdir(path.dirname(core), { recursive: true });
+            const garage = path.join(await watchedFolder(folder, 'resources', '[cars]', 'garage'), 'fxmanifest.lua');
+            const core = path.join(await watchedFolder(folder, 'resources', '[cars]', 'core'), '__resource.lua');
             await fs.writeFile(garage, "dependency 'car-core'\n");
             await fs.writeFile(core, "description 'car resources'\n");
             const config = path.join(folder, 'server.cfg');
