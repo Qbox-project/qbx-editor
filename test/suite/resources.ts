@@ -1,9 +1,9 @@
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ResourceIndex } from '../../src/resources';
+import { watchedTemporary } from './watchedTemporary';
 
 async function write(uri: vscode.Uri): Promise<void> {
     await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri, '..'));
@@ -38,8 +38,7 @@ async function waitForWatcher(index: ResourceIndex, root: vscode.Uri): Promise<v
 
 /** Isolated file-system tests; no server process or resource commands are involved. */
 export async function runResourceTests(): Promise<void> {
-    const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'qbx-editor-resources-'));
-    const base = vscode.Uri.file(await fs.realpath(temporary));
+    const base = vscode.Uri.file(await fs.realpath(await watchedTemporary('qbx-editor-resources-')));
     const firstRoot = vscode.Uri.joinPath(base, '[resources]');
     const secondRoot = vscode.Uri.joinPath(base, '[second-root]');
     let index: ResourceIndex | undefined;
@@ -111,9 +110,5 @@ export async function runResourceTests(): Promise<void> {
     } finally {
         subscription?.dispose();
         index?.dispose();
-        const cleanupPath = path.resolve(temporary);
-        assert.equal(path.dirname(cleanupPath), path.resolve(os.tmpdir()), 'cleanup stays directly inside the temporary directory');
-        assert.ok(path.basename(cleanupPath).startsWith('qbx-editor-resources-'), 'cleanup targets only this test fixture');
-        await fs.rm(cleanupPath, { recursive: true, force: true });
     }
 }

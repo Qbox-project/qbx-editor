@@ -5,10 +5,10 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { AssetController, validResourceAssets, type AssetResourceIndex } from '../../src/assetBrowser';
 import { getAssetHtml } from '../../src/assetHtml';
-import { assetContained } from '../../src/assetInventory';
 import type { ResourceAssets } from '../../src/assetTypes';
 import { ResourceIndex, type Resource } from '../../src/resources';
 import { syntheticDds } from './assets';
+import { watchedTemporary } from './watchedTemporary';
 
 type Test = [string, () => void | Promise<void>];
 function deferred<T>() {
@@ -31,13 +31,7 @@ function assetTabs(): vscode.Tab[] {
     return vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes('qbxLua.assets'));
 }
 async function temporary(body: (root: vscode.Uri) => Promise<void>): Promise<void> {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qbx-assets-host-'));
-    try { await body(vscode.Uri.file(root)); }
-    finally {
-        assert.ok(assetContained(path.resolve(os.tmpdir()), path.resolve(root)) && path.resolve(root) !== path.resolve(os.tmpdir()));
-        assert.ok(path.basename(root).startsWith('qbx-assets-host-'));
-        await fs.rm(root, { recursive: true, force: true });
-    }
+    await body(vscode.Uri.file(await watchedTemporary('qbx-assets-host-')));
 }
 async function resource(root: vscode.Uri, name: string): Promise<Resource> {
     const folder = vscode.Uri.joinPath(root, name), manifest = vscode.Uri.joinPath(folder, 'fxmanifest.lua');

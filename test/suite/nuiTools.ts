@@ -9,6 +9,7 @@ import { createNuiPreviewServer, type NuiPreviewServer } from '../../src/nuiPrev
 import { validNuiResource } from '../../src/nuiValidation';
 import type { NuiPreset, NuiResource } from '../../src/nuiTypes';
 import { ResourceIndex } from '../../src/resources';
+import { watchedTemporary } from './watchedTemporary';
 
 type Test = [string, () => void | Promise<void>];
 
@@ -68,13 +69,7 @@ async function waitFor(what: string, probe: () => boolean, timeout = 5000): Prom
 }
 
 async function temporary(body: (root: vscode.Uri) => Promise<void>): Promise<void> {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qbx-nui-tools-'));
-    try { await body(vscode.Uri.file(root)); }
-    finally {
-        assert.equal(path.dirname(path.resolve(root)), path.resolve(os.tmpdir()));
-        assert.ok(path.basename(root).startsWith('qbx-nui-tools-'));
-        await fs.rm(root, { recursive: true, force: true });
-    }
+    await body(vscode.Uri.file(await watchedTemporary('qbx-nui-tools-')));
 }
 
 async function fixtureResource(root: vscode.Uri, name: string): Promise<vscode.Uri> {
