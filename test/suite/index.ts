@@ -13,6 +13,8 @@ import { runLuaUtilitiesTests } from './luaUtilities';
 import { runAssistantToolsTests } from './assistantTools';
 import { runAssetHostTests } from './assetsHost';
 import { runViewerHostTests } from './viewersHost';
+import { runAudioHostTests } from './audioHost';
+import { runAwcHostTests } from './awcHost';
 import { runSettingsSchemaTests } from './settingsSchema';
 import { runHoverLevelTests } from './hoverLevels';
 import { runSqlHighlightingTests } from './sqlHighlighting';
@@ -67,6 +69,8 @@ const tests: Test[] = [
     ['Structured assistant tools and editor API', () => runAssistantToolsTests({ packaged: false })],
     ['Asset browser resource lifecycle and real editor rendering', runAssetHostTests],
     ['Map and model viewers in real editor tabs', runViewerHostTests],
+    ['FiveM audio editor document lifecycle and file associations', runAudioHostTests],
+    ['Game assets: wave bank preview, edits and DAT54 selection', runAwcHostTests],
     ['settings.json suggests and checks the rules of the running server', runSettingsSchemaTests],
     ['hover levels follow the buttons, the default level and the remembered one', runHoverLevelTests],
     ['SQL highlighting of database calls, marked strings and query functions', runSqlHighlightingTests],

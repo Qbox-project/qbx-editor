@@ -89,6 +89,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
     const snippetBrowser = new SnippetBrowser(context.extensionUri, context.globalStorageUri, request);
     context.subscriptions.push(referenceBrowser, snippetBrowser, registerManifestSnippetCompletions(context.extensionUri, request));
     const textureEdits = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<vscode.CustomDocument>>();
+    type AudioDocument = import('./audioEditor.js').AudioDocument;
+    const audioEdits = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<AudioDocument>>();
     const textures = async (): Promise<import('./textureEditor.js').TextureProvider> => (await import('./textureEditor.js')).textureProvider(context.extensionUri, textureEdits);
     let resourceWizard: import('./resourceWizard.js').ResourceWizard | undefined;
     let wizardDisposed = false;
@@ -209,6 +211,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             }
         }),
         textureEdits,
+        audioEdits,
         registerBinaryEditor('qbxLua.awcEditor', async edits => (await import('./awcEditor.js')).makeAwcProvider(edits)),
         vscode.commands.registerCommand('qbxLua.openAwcEditor', async (uri?: unknown, streamId?: unknown) => {
             const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open Wave Bank', { 'Wave banks': ['awc'] }, /\.awc$/i);
@@ -217,6 +220,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             else if (typeof streamId === 'number' && Number.isInteger(streamId) && streamId >= 0 && streamId <= 0x1fffffff) {
                 await (await import('./awcEditor.js')).openAwcStream(target, streamId);
             } else { throw new Error('Choose a valid 29-bit AWC stream ID.'); }
+        }),
+        vscode.window.registerCustomEditorProvider('qbxLua.audioEditor', {
+            onDidChangeCustomDocument: audioEdits.event,
+            openCustomDocument: async (uri, open) => (await import('./audioEditor.js')).AudioDocument.open(uri, open, audioEdits),
+            resolveCustomEditor: async (document, panel) => (await import('./audioEditor.js')).showAudioEditor(document, panel),
+            saveCustomDocument: document => document.save(),
+            saveCustomDocumentAs: (document, target) => document.save(target),
+            revertCustomDocument: document => document.revert(),
+            backupCustomDocument: (document, context) => document.backup(context.destination),
+        } satisfies vscode.CustomEditorProvider<AudioDocument>, { supportsMultipleEditorsPerDocument: true }),
+        vscode.commands.registerCommand('qbxLua.openAudioEditor', async (uri?: unknown) => {
+            const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open Audio Editor', { 'Audio metadata': ['rel', 'dat'] }, /\.dat(?:\d+\.rel)?$/i);
+            if (target) { await vscode.commands.executeCommand('vscode.openWith', target, 'qbxLua.audioEditor'); }
         }),
         vscode.window.registerCustomEditorProvider('qbxLua.textureViewer', {
             onDidChangeCustomDocument: textureEdits.event,

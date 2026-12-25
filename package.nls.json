@@ -35,6 +35,8 @@
   "command.openModelViewer.title": "Open Model Viewer",
   "command.openAnimViewer.title": "Open Animation Dictionary",
   "command.openTextureViewer.title": "Open Texture Viewer",
+  "command.openAudioEditor.title": "Open Audio Editor",
+  "customEditor.audioEditor.displayName": "FiveM Audio Editor",
   "command.openAwcEditor.title": "Open Wave Bank",
   "customEditor.awcEditor.displayName": "FiveM Wave Bank Editor",
   "command.newTextureDictionary.title": "New Texture Dictionary from Images",

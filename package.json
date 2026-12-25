@@ -438,6 +438,12 @@
         "icon": "$(file-media)"
       },
       {
+        "command": "qbxLua.openAudioEditor",
+        "title": "%command.openAudioEditor.title%",
+        "category": "FiveM",
+        "icon": "$(unmute)"
+      },
+      {
         "command": "qbxLua.openAwcEditor",
         "title": "%command.openAwcEditor.title%",
         "category": "FiveM",
@@ -485,6 +491,11 @@
           "command": "qbxLua.openAwcEditor",
           "when": "resourceScheme == file && resourceFilename =~ /\\.(awc)$/i",
           "group": "navigation@55"
+        },
+        {
+          "command": "qbxLua.openAudioEditor",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.dat(\\d+\\.rel)?$/i",
+          "group": "navigation@52"
         },
         {
           "command": "qbxLua.resources.create",
@@ -1039,6 +1050,12 @@
         "priority": "default"
       },
       {
+        "viewType": "qbxLua.audioEditor",
+        "displayName": "%customEditor.audioEditor.displayName%",
+        "selector": [{ "filenamePattern": "*.dat{4,10,15,16,22,54,149,150,151}.rel" }],
+        "priority": "default"
+      },
+      {
         "viewType": "qbxLua.mapViewer",
         "displayName": "%customEditor.mapViewer.displayName%",
         "selector": [
@@ -1171,6 +1188,7 @@
             },
             "completionEvents": [
               "onCommand:qbxLua.openMapViewer",
+              "onCommand:qbxLua.openAudioEditor",
               "onCommand:qbxLua.openAwcEditor",
               "onCommand:qbxLua.openModelViewer",
               "onCommand:qbxLua.openAnimViewer",
