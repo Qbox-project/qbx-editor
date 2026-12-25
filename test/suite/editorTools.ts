@@ -89,7 +89,12 @@ const tests: Test[] = [
         }
         for (const binding of manifest.contributes.keybindings) {
             assert.ok(contributed.has(binding.command), binding.command);
-            assert.ok(binding.when?.includes('qbxLua.hasResources'), 'a shortcut of this extension only acts in a workspace with resources');
+            if (binding.command === 'qbxLua.goToAssetDefinition') {
+                assert.equal(binding.key, 'f12');
+                assert.ok(binding.when?.includes('editorTextFocus && editorLangId == lua && resourceScheme == file'));
+            } else {
+                assert.ok(binding.when?.includes('qbxLua.hasResources'), 'resource shortcuts require an indexed resource');
+            }
         }
         assert.equal(manifest.contributes.keybindings.find((binding) => binding.command === 'qbxLua.resources.restart')?.key, 'ctrl+alt+r');
         assert.deepEqual(manifest.contributes.menus.commandPalette, [{ command: 'qbxLua.showSnippets', when: 'false' }], 'the second name of the snippet browser stays out of the palette');

@@ -15,6 +15,8 @@ import { runAssetHostTests } from './assetsHost';
 import { runMapManifestHostTest, runViewerHostTests, runYmtHostTest } from './viewersHost';
 import { runAudioHostTests } from './audioHost';
 import { runAwcHostTests } from './awcHost';
+import { runAssetDefinitionHostTests } from './assetDefinitionHost';
+import { runAssetDefinitionIndexTests } from './assetDefinitionIndex';
 import { runGxt2HostTests } from './gxt2Host';
 import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
@@ -76,6 +78,8 @@ const tests: Test[] = [
     ['Map manifest viewer file associations, tables and refresh', runMapManifestHostTest],
     ['FiveM audio editor document lifecycle and file associations', runAudioHostTests],
     ['Game assets: wave bank preview, edits and DAT54 selection', runAwcHostTests],
+    ['Game assets: resolve Lua literals across resources', runAssetDefinitionIndexTests],
+    ['Game assets: go to the matching binary asset entry', runAssetDefinitionHostTests],
     ['Game assets: text dictionary translations and editing', runGxt2HostTests],
     ['Game assets: navigation mesh and road overlays', runPathHostTests],
     ['Game assets: particle dictionaries and playback snippets', runYptHostTests],

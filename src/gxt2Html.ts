@@ -17,6 +17,7 @@ input[type=search] { flex:1 1 200px; }
 .table-pane { flex:1; min-height:80px; }
 table.data { margin:0; }
 table.data td,table.data th { padding:7px 12px; }
+tr[aria-current="true"] { background:var(--vscode-list-inactiveSelectionBackground); }
 td { white-space:pre-wrap; }
 td button { color:var(--vscode-textLink-foreground); background:transparent; padding:2px; text-align:left; font-family:var(--vscode-editor-font-family,monospace); }
 td button:hover:not(:disabled) { background:transparent; text-decoration:underline; }
@@ -60,11 +61,12 @@ const search = el('search'), filter = el('filter'), form = el('edit'), dialog = 
 const restored = vscode.getState() || {};
 let page = Number.isSafeInteger(restored.page) ? restored.page : 0;
 let revision, editRevision, add, escapeCR, pending = false, timer;
+let selected = restored.selected;
 search.value = typeof restored.query === 'string' ? restored.query.slice(0, 256) : '';
 const differenceLabels = { missing: 'Missing in comparison', extra: 'Extra in comparison', changed: 'Changed', equal: 'Identical' };
 
 function list() {
-    vscode.setState({ query: search.value, page });
+    vscode.setState({ query: search.value, page, selected });
     vscode.postMessage({ type: 'list', query: search.value, filter: filter.value, page });
 }
 function openForm(entry) {
@@ -89,9 +91,17 @@ function openForm(entry) {
 }
 function entryRow(entry) {
     const tr = document.createElement('tr'), cell = tr.insertCell(), button = document.createElement('button');
+    tr.dataset.key = entry.key;
+    if (entry.key === selected) tr.setAttribute('aria-current', 'true');
     button.textContent = entry.label || entry.key;
     button.title = (entry.current === undefined ? 'Add ' : 'Edit ') + entry.key;
-    button.addEventListener('click', () => vscode.postMessage({ type: 'openEntry', key: entry.key, revision }));
+    button.addEventListener('click', () => {
+        el('rows').querySelector('[aria-current]')?.removeAttribute('aria-current');
+        selected = entry.key;
+        tr.setAttribute('aria-current', 'true');
+        vscode.setState({ query: search.value, page, selected });
+        vscode.postMessage({ type: 'openEntry', key: entry.key, revision });
+    });
     cell.append(button);
     if (entry.label) {
         const hash = document.createElement('small'); hash.textContent = entry.key; cell.append(hash);
@@ -141,6 +151,18 @@ form.addEventListener('submit', event => {
 });
 window.addEventListener('message', ({ data }) => {
     if (data.type === 'state') render(data);
+    if (data.type === 'reveal') {
+        clearTimeout(timer);
+        search.value = ''; filter.value = 'all'; selected = data.key;
+        render(data.state);
+        const row = Array.from(el('rows').rows).find(row => row.dataset.key === selected);
+        if (row) {
+            row.scrollIntoView({ block: 'center' });
+            vscode.setState({ query: search.value, page, selected });
+            if (!dialog.open) row.querySelector('button').focus();
+            vscode.postMessage({ type: dialog.open && key.value !== selected ? 'definitionBlocked' : 'definitionShown', id: data.id });
+        }
+    }
     if (data.type === 'entry') openForm(data);
     if (data.type === 'error' || data.type === 'applied') {
         pending = false;
@@ -152,5 +174,6 @@ window.addEventListener('message', ({ data }) => {
     }
 });
 list();
+vscode.postMessage({ type: 'ready' });
 </script></body></html>`;
 }

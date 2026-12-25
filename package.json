@@ -450,6 +450,12 @@
         "icon": "$(file-media)"
       },
       {
+        "command": "qbxLua.goToAssetDefinition",
+        "title": "%command.goToAssetDefinition.title%",
+        "category": "FiveM",
+        "enablement": "editorLangId == lua && resourceScheme == file"
+      },
+      {
         "command": "qbxLua.createPlayableSound",
         "title": "%command.createPlayableSound.title%",
         "category": "FiveM",
@@ -500,6 +506,11 @@
     ],
     "menus": {
       "editor/context": [
+        {
+          "command": "qbxLua.goToAssetDefinition",
+          "when": "editorLangId == lua && resourceScheme == file",
+          "group": "navigation@9"
+        },
         {
           "command": "qbxLua.saveSelectionAsSnippet",
           "when": "editorLangId == lua && editorHasSelection",
@@ -726,6 +737,11 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "qbxLua.goToAssetDefinition",
+        "key": "f12",
+        "when": "editorTextFocus && editorLangId == lua && resourceScheme == file && !isInEmbeddedEditor && !inReferenceSearchEditor && !referenceSearchVisible && !symbolNavigationVisible"
+      },
       {
         "command": "qbxLua.resources.restart",
         "key": "ctrl+alt+r",

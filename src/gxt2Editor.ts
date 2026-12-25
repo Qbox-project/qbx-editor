@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { EditorDefinitionRequests } from './editorDefinitionRequests';
 import { message, readBounded, record, watchFile } from './assetFiles';
 import { isSameAssetFile, writeBinaryAsset } from './binaryFileWrite';
 import { getGxt2Html } from './gxt2Html';
@@ -13,6 +14,11 @@ type Comparison = { name: string; entries: Map<number, string> };
 const BACKUP_MAGIC = Buffer.from('QGXB1');
 const BACKUP_HEADER = BACKUP_MAGIC.length + 32;
 const digest = (data: Buffer): Buffer => createHash('sha256').update(data).digest();
+const definitions = new EditorDefinitionRequests<number>('qbxLua.gxt2Editor');
+
+export function openLabelDefinition(uri: vscode.Uri, hash: number): Promise<void> {
+    return definitions.open(uri, hash);
+}
 
 async function readFile(uri: vscode.Uri, limit = MAX_GXT2_BYTES): Promise<Buffer> {
     if (uri.scheme !== 'file') {
@@ -106,13 +112,23 @@ export class Gxt2Document implements vscode.CustomDocument {
     private notify(): void { this.cache = undefined; this.revision++; this.changed.fire(); }
     private contents(): Buffer { return this.rawTip === this.tip ? this.raw : writeGxt2(this.table.entries); }
 
-    view(query = '', filter: Gxt2Filter = 'all', page = 0) {
+    private search(query: string, filter: Gxt2Filter) {
         query = query.slice(0, MAX_GXT2_QUERY);
         if (!this.cache || this.cache.query !== query || this.cache.filter !== filter) {
             const result = searchGxt2(this.table.entries, this.comparison?.entries, this.labels, query, filter);
             this.cache = { query, filter, result };
         }
-        const { matches, counts } = this.cache.result;
+        return this.cache.result;
+    }
+
+    pageContaining(hash: number): number {
+        const index = this.search('', 'all').matches.indexOf(hash);
+        if (index < 0 || !this.table.entries.has(hash)) { throw new Error('This label no longer exists in the text dictionary.'); }
+        return Math.floor(index / GXT2_PAGE_SIZE);
+    }
+
+    view(query = '', filter: Gxt2Filter = 'all', page = 0) {
+        const { matches, counts } = this.search(query, filter);
         const pages = Math.ceil(matches.length / GXT2_PAGE_SIZE);
         page = Math.max(0, Math.min(Number.isSafeInteger(page) ? page : 0, pages - 1));
         const rows = matches.slice(page * GXT2_PAGE_SIZE, (page + 1) * GXT2_PAGE_SIZE).map(hash => {
@@ -224,11 +240,21 @@ function showGxt2Editor(doc: Gxt2Document, panel: vscode.WebviewPanel): void {
     let query = '', filter: Gxt2Filter = 'all', page = 0, choosingFile = false, disposed = false;
     const send = (payload: unknown) => { if (!disposed) { void panel.webview.postMessage(payload); } };
     const show = () => send(doc.view(query, filter, page));
+    const selection = definitions.attach(doc.uri, panel, (hash, id) => {
+        const targetPage = doc.pageContaining(hash);
+        query = ''; filter = 'all'; page = targetPage;
+        send({ type: 'reveal', key: formatGxt2Hash(hash), id, state: doc.view(query, filter, page) });
+    });
     const changes = doc.onDidChange(show);
     const messages = panel.webview.onDidReceiveMessage(async (value: unknown) => {
         if (!record(value)) { return; }
         try {
-            if (value.type === 'list' && typeof value.query === 'string' && typeof value.page === 'number'
+            if (value.type === 'ready') { selection.ready(); }
+            else if (value.type === 'definitionShown') { selection.shown(value.id); }
+            else if (value.type === 'definitionBlocked') {
+                selection.shown(value.id, new Error('Apply or cancel the open GXT2 entry edit before displaying another definition.'));
+            }
+            else if (value.type === 'list' && typeof value.query === 'string' && typeof value.page === 'number'
                 && ['all', 'missing', 'extra', 'changed', 'equal'].includes(String(value.filter))) {
                 query = value.query.slice(0, MAX_GXT2_QUERY); filter = value.filter as Gxt2Filter; page = value.page; show();
             } else if (value.type === 'compare' && !choosingFile) {

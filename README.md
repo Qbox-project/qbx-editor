@@ -53,6 +53,7 @@ The language server is included. You can work on a single resource or an entire
 | Lua utilities | Calculate joaat hashes, pick RGB/hex colors, and convert JSON into an editable Lua table. |
 | Resource assets | Browse files, preview supported media and GTA textures, and inspect asset references and manifest issues. |
 | Audio editor | Search a GTA audio dictionary and author DAT54 sound sets, event mappings and wave references. Copy Lua for the event you created. |
+| Game asset definitions | Press F12 on a literal particle effect, sound event or text label in a supported Lua native call to open its binary definition. |
 | AWC wave banks | Preview a sound effect, add or replace a stream from a WAV, and select a bank stream from DAT54. |
 | Particle dictionaries | Inspect YPT effects, emitters and texture references. Copy Lua for the selected effect. |
 | Navigation and road paths | Inspect YNV polygons and YND nodes, follow links and overlay nearby path files on a YMAP. |
@@ -480,6 +481,14 @@ Open a `.gxt2` and search its text or hexadecimal label hashes. Edit a
 translation or choose **Add entry** to enter a label or hash and its text.
 **Compare language…** opens a second dictionary alongside the current entries
 and counts missing, extra and changed translations. Save edits with **Ctrl+S**.
+
+## Follow an asset name from Lua
+
+Put the cursor inside a literal effect name in `StartParticleFxLoopedAtCoord`,
+an event name in `PlaySoundFromEntity`, or a label in `GetLabelText` and press
+**F12**. Qbox Lua opens the matching particle effect, sound-set event or text
+entry. If several resource files define it, choose by resource name and path.
+For ordinary Lua symbols, F12 uses VS Code's regular Go to Definition.
 
 ## Find animation names
 

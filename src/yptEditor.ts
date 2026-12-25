@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { EditorDefinitionRequests } from './editorDefinitionRequests';
 import { message, readBounded, record, watchFile } from './assetFiles';
 import { MAX_ASSET_BYTES } from './assetFormats';
 import { browserStyles } from './browserStyles';
@@ -9,6 +10,11 @@ import { viewerStyles } from './viewerStyles';
 import { inspectYpt, yptLuaSnippet, type YptDictionary, type YptEffect } from './yptFormat';
 
 const PAGE_SIZE = 100;
+const definitions = new EditorDefinitionRequests<{ name: string; hash: number }>('qbxLua.yptViewer');
+
+export function openParticleDefinition(uri: vscode.Uri, name: string, hash: number): Promise<void> {
+    return definitions.open(uri, { name, hash });
+}
 function escape(text: string): string {
     return text.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 }
@@ -66,7 +72,7 @@ const vs = acquireVsCodeApi();
 const el = id => document.getElementById(id);
 if (el('search')) {
     const saved = vs.getState() || {}, search = el('search'), effects = el('effects'), playback = el('playback');
-    let page = Number.isSafeInteger(saved.page) ? saved.page : 0, selected = saved.selected, index = saved.index, request = 0, timer;
+    let page = Number.isSafeInteger(saved.page) ? saved.page : 0, selected = saved.selected, index = saved.index, request = 0, timer, reveal;
     search.value = typeof saved.query === 'string' ? saved.query.slice(0, 256) : '';
     playback.value = saved.looped ? 'looped' : 'single';
     const save = () => vs.setState({ query: search.value, page, selected, index, looped: playback.value === 'looped' });
@@ -90,6 +96,16 @@ if (el('search')) {
     }));
     window.addEventListener('message', event => {
         const state = event.data;
+        if (state.type === 'reveal') {
+            clearTimeout(timer);
+            search.value = '';
+            page = state.page;
+            index = state.index;
+            selected = state.label;
+            reveal = state;
+            browse();
+            return;
+        }
         if (state.type === 'notice') { el('notice').textContent = state.text; return; }
         if (state.type !== 'results' || state.request !== request) { return; }
         effects.replaceChildren(...state.options.map(item => new Option(item.label, String(item.index))));
@@ -109,8 +125,14 @@ if (el('search')) {
         el('notice').textContent = state.notice;
         el('emitters').innerHTML = state.table;
         save();
+        if (reveal && effects.selectedIndex >= 0 && Number(effects.value) === reveal.index && selected === reveal.label) {
+            effects.focus();
+            vs.postMessage({ type: 'definitionShown', id: reveal.id });
+            reveal = undefined;
+        }
     });
     browse();
+    vs.postMessage({ type: 'ready' });
 }
 </script></body></html>`;
 }
@@ -119,8 +141,19 @@ export async function openYptEditor(uri: vscode.Uri, panel: vscode.WebviewPanel)
     const title = path.posix.basename(uri.path), dictionary = title.replace(/\.ypt$/i, '');
     panel.webview.options = { enableScripts: true, enableCommandUris: false, localResourceRoots: [] };
     let revision = 0, file: YptDictionary | undefined, previousQuery: string | undefined, filtered: number[] = [];
+    let loadError: string | undefined;
+    const selection = definitions.attach(uri, panel, ({ name, hash }, id) => {
+        if (!file) { throw new Error(loadError || 'The particle dictionary could not be loaded.'); }
+        const label = name.toLowerCase();
+        const index = file.effects.findIndex(effect => effect.name?.toLowerCase() === label && (effect.hash === undefined || effect.hash === hash));
+        const match = index >= 0 ? index : file.effects.findIndex(effect => effect.hash === hash);
+        if (match < 0) { throw new Error('This effect no longer exists in the particle dictionary.'); }
+        void panel.webview.postMessage({ type: 'reveal', id, index: match, page: Math.floor(match / PAGE_SIZE), label: effectLabel(file.effects[match]) });
+    });
     async function load(): Promise<void> {
         const current = ++revision;
+        selection.loading();
+        loadError = undefined;
         file = undefined;
         previousQuery = undefined;
         filtered = [];
@@ -133,13 +166,20 @@ export async function openYptEditor(uri: vscode.Uri, panel: vscode.WebviewPanel)
             file = result;
             panel.webview.html = html(title, result.version, result.name !== dictionary ? result.name : undefined);
         } catch (error) {
-            if (current === revision) { panel.webview.html = html(title, undefined, undefined, message(error)); }
+            if (current === revision) {
+                loadError = message(error);
+                panel.webview.html = html(title, undefined, undefined, loadError);
+                selection.ready();
+            }
         }
     }
 
     const watcher = watchFile(uri, () => void load());
     const actions = panel.webview.onDidReceiveMessage(async (action: unknown) => {
-        if (!file || !record(action)) { return; }
+        if (!record(action)) { return; }
+        if (action.type === 'definitionShown') { selection.shown(action.id); return; }
+        if (!file) { return; }
+        if (action.type === 'ready') { selection.ready(); return; }
         if (action.type === 'browse' && typeof action.query === 'string' && typeof action.request === 'number' && Number.isSafeInteger(action.request) &&
             typeof action.page === 'number' && Number.isSafeInteger(action.page)) {
             const query = action.query.slice(0, 256).trim().toLowerCase();
