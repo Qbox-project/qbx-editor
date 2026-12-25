@@ -3,12 +3,13 @@
 import { COORD_STYLES, luaBoxZone, luaCoords, luaEntity, luaEntitySet, luaInteriorLookup, luaModel, luaPoints, type CoordStyle } from './mapLua.js';
 import type { Vec3 } from './mapMath.js';
 import type { MapAction, MapArchetypeRow, MapEntityRow, MapInterior, MapMessage, MapRoom, MapView } from './mapTypes.js';
+import { featureName, pathColor, PathPlot, type PathFeature } from './pathPlot.mjs';
 import { button, element, facts, fromHost, matches, node, pager, record, themeColor, tokens } from './viewerDom.mjs';
 
 declare function acquireVsCodeApi(): { postMessage(message: MapAction): void; getState(): unknown; setState(value: unknown): void };
 const vscode = acquireVsCodeApi();
 const saved = vscode.getState(), prior = record(saved) ? saved : {};
-const TABS = [['overview', 'Overview'], ['entities', 'Entities'], ['plot', 'Top-down map'], ['interiors', 'Interiors'], ['archetypes', 'Archetypes'], ['cars', 'Car generators']] as const;
+const TABS = [['overview', 'Overview'], ['entities', 'Entities'], ['plot', 'Top-down map'], ['paths', 'Paths'], ['interiors', 'Interiors'], ['archetypes', 'Archetypes'], ['cars', 'Car generators']] as const;
 type Tab = typeof TABS[number][0];
 const state = {
     tab: (TABS.some(([id]) => id === prior.tab) ? prior.tab : 'overview') as Tab,
@@ -21,6 +22,7 @@ const state = {
 interface Picked { position: Vec3; heading?: number; note: string; levels?: number[] }
 let view: MapView | undefined, selected: MapEntityRow | undefined, selectedArchetype: MapArchetypeRow | undefined, picked: Picked | undefined;
 let entityGroup = -1, surfaceRequest = 0;
+let paths = new PathPlot([]), selectedPath: PathFeature | undefined;
 const hidden = new Set<string>();
 function save(): void { vscode.setState({ ...state }); }
 function status(message: string): void { element('status').textContent = message; }
@@ -55,6 +57,7 @@ function entityDetail(row: MapEntityRow, withMapButton: boolean): HTMLElement[] 
 }
 function select(row: MapEntityRow | undefined): void {
     selected = row;
+    if (row) { selectedPath = undefined; }
     element('entity-detail').replaceChildren(...(row ? entityDetail(row, true) : [node('p', 'Select an entity to see its world position, heading and copy actions.', 'muted')]));
     entities.render(filteredEntities());
     renderPlotDetail(); draw();
@@ -69,6 +72,27 @@ const entities = pager<MapEntityRow>({ body: 'entity-rows', previous: 'entity-pr
     return line;
 }, (row) => row === selected, (row) => select(row));
 
+function selectPath(feature: PathFeature, center: boolean): void {
+    selectedPath = feature; picked = undefined;
+    if (selected) { select(undefined); } else { renderPlotDetail(); }
+    if (center) { plot.x = feature.center[0]; plot.y = feature.center[1]; }
+    showTab('plot');
+}
+const pathRows = pager<PathFeature>({ body: 'path-rows', previous: 'path-previous', next: 'path-next', range: 'path-range' }, 100, 'path features', (feature) => {
+    const line = node('tr');
+    const count = feature.kind === 'ynd' ? feature.data.links.length : feature.data.neighbors.length;
+    line.append(cell(featureName(feature)), cell(String(feature.areaId), 'num'), cell(String(feature.id), 'num'), cell(feature.label), cell(String(count), 'num'));
+    return line;
+}, feature => feature === selectedPath, feature => selectPath(feature, true));
+function renderPathRows(): void {
+    const query = tokens(element<HTMLInputElement>('path-search').value);
+    pathRows.render(query.length ? paths.features.filter(feature => matches(`${featureName(feature)} ${feature.areaId}:${feature.id} ${feature.label}`, query)) : paths.features);
+}
+function rebuildPaths(): void {
+    paths = new PathPlot(view?.pathLayers ?? [], hidden);
+    if (selectedPath) { selectedPath = paths.find(selectedPath); }
+    renderPathRows();
+}
 function filteredArchetypes(): MapArchetypeRow[] {
     const query = tokens(state.archetypeQuery);
     return view?.archetypes.filter((row) => matches(`${row.name} ${hex(row.hash)} ${row.kind} ${row.textureDictionary} ${row.drawableDictionary} ${row.physicsDictionary}`, query)) ?? [];
@@ -170,6 +194,9 @@ function groupColor(group: number): string { const [name, fallback] = PALETTE[gr
 function toScreen(x: number, y: number): [number, number] { return [(x - plot.x) * plot.scale + canvas.clientWidth / 2, canvas.clientHeight / 2 - (y - plot.y) * plot.scale]; }
 function toWorld(sx: number, sy: number): [number, number] { return [(sx - canvas.clientWidth / 2) / plot.scale + plot.x, (canvas.clientHeight / 2 - sy) / plot.scale + plot.y]; }
 function visible(row: MapEntityRow): boolean { return !hidden.has(`group:${row.group}`); }
+function hasMapOutline(): boolean {
+    return !!view?.pathLayers?.length && !!view.bounds && view.bounds[1][0] > view.bounds[0][0] && view.bounds[1][1] > view.bounds[0][1];
+}
 function fit(): void {
     if (!view || !canvas.clientWidth || !canvas.clientHeight) { return; }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -177,6 +204,8 @@ function fit(): void {
     for (const row of view.entities) { if (visible(row)) { include(row.position[0], row.position[1]); } }
     for (const interior of view.interiors) { for (const room of interior.rooms) { for (const [x, y] of room.corners) { include(x, y); } } }
     for (const car of view.carGenerators) { include(car.position[0], car.position[1]); }
+    paths.includeBounds(include);
+    if (hasMapOutline() && !hidden.has('map-outline')) { for (const [x, y] of view.bounds!) { include(x, y); } }
     if (minX === Infinity) { plot.x = 0; plot.y = 0; plot.scale = 10; }
     else {
         plot.x = (minX + maxX) / 2; plot.y = (minY + maxY) / 2;
@@ -232,9 +261,13 @@ function draw(): void {
     context.lineWidth = 1; context.strokeStyle = faint; context.fillStyle = themeColor('--vscode-descriptionForeground', '#999');
     context.font = `${font.fontSize} ${font.fontFamily}`;
     context.beginPath();
-    for (let x = Math.ceil(left / step) * step; x <= right; x += step) { const [sx] = toScreen(x, 0); context.moveTo(Math.round(sx) + 0.5, 0); context.lineTo(Math.round(sx) + 0.5, height); context.fillText(String(x), sx + 3, baseline); }
-    for (let y = Math.ceil(bottom / step) * step; y <= top; y += step) { const [, sy] = toScreen(0, y); context.moveTo(0, Math.round(sy) + 0.5); context.lineTo(width, Math.round(sy) + 0.5); context.fillText(String(y), 3, sy - 3); }
+    for (let x = Math.ceil(left / step) * step; x <= right && x + step > x; x += step) { const [sx] = toScreen(x, 0); context.moveTo(Math.round(sx) + 0.5, 0); context.lineTo(Math.round(sx) + 0.5, height); context.fillText(String(x), sx + 3, baseline); }
+    for (let y = Math.ceil(bottom / step) * step; y <= top && y + step > y; y += step) { const [, sy] = toScreen(0, y); context.moveTo(0, Math.round(sy) + 0.5); context.lineTo(width, Math.round(sy) + 0.5); context.fillText(String(y), 3, sy - 3); }
     context.globalAlpha = 0.5; context.stroke(); context.globalAlpha = 1;
+    if (hasMapOutline() && !hidden.has('map-outline')) {
+        const [min, max] = view.bounds!, [ax, ay] = toScreen(min[0], min[1]), [bx, by] = toScreen(max[0], max[1]);
+        context.strokeStyle = foreground; context.setLineDash([6, 4]); context.strokeRect(ax, ay, bx - ax, by - ay); context.setLineDash([]);
+    }
     if (!hidden.has('rooms')) {
         for (const interior of view.interiors) {
             for (const room of interior.rooms) {
@@ -278,6 +311,7 @@ function draw(): void {
             context.beginPath(); context.arc(sx - Math.sin(angle) * length, sy - Math.cos(angle) * length, 2.5, 0, Math.PI * 2); context.stroke();
         }
     }
+    paths.draw(context, toScreen, width, height, selectedPath);
     if (selected && visible(selected)) {
         const [sx, sy] = toScreen(selected.position[0], selected.position[1]), angle = selected.heading * Math.PI / 180;
         context.strokeStyle = accent; context.lineWidth = 2;
@@ -292,6 +326,7 @@ function draw(): void {
     }
 }
 function pick(sx: number, sy: number, heading?: number): void {
+    selectedPath = undefined;
     const [x, y] = toWorld(sx, sy), found = roomAt([x, y]), close = nearest(sx, sy, 1e6);
     const z = found ? found.room.floor : close ? close.position[2] : 0;
     picked = { position: [x, y, z], heading, note: found ? `Inside ${found.room.name}. Z is the room floor from its bounding box; a standing ped is about 1.0 higher.`
@@ -304,6 +339,9 @@ function pick(sx: number, sy: number, heading?: number): void {
 }
 function renderPlotDetail(): void {
     const parts: HTMLElement[] = [];
+    if (selectedPath) {
+        parts.push(...paths.detail(selectedPath, target => selectPath(target, true), point => copy(coords(point), 'path position')));
+    }
     if (picked) {
         const point = picked;
         parts.push(node('h2', 'Picked point', 'section-label'), node('p', `${point.position.map((value) => fixed(value)).join(', ')}${point.heading === undefined ? '' : ` · heading ${fixed(point.heading, 1)}°`}`, 'detail-name'), node('p', point.note, 'hint'),
@@ -327,12 +365,37 @@ function renderLayers(): void {
     if (view.interiors.some((interior) => interior.rooms.length)) { items.push(['rooms', 'Room outlines', themeColor('--vscode-foreground', '#ccc')]); }
     if (view.interiors.some((interior) => interior.portals.length)) { items.push(['portals', 'Portals', themeColor('--vscode-charts-yellow', '#cca700')]); }
     if (view.carGenerators.length) { items.push(['cars', 'Car generators', themeColor('--vscode-charts-red', '#f14c4c')]); }
+    if (hasMapOutline()) { items.push(['map-outline', 'YMAP entity extents', themeColor('--vscode-foreground', '#ccc')]); }
+    for (const layer of view.pathLayers ?? []) {
+        items.push([layer.key, `${layer.label} · ${layer.kind === 'ynd' ? `${layer.nodes.length} nodes` : `${layer.polygons.length} polygons`}`, pathColor(layer.kind)]);
+    }
     element('layers').replaceChildren(...items.map(([key, label, color]) => {
         const item = node('li'), wrap = node('label'), box = node('input'), swatch = node('span', undefined, 'swatch');
         box.type = 'checkbox'; box.checked = !hidden.has(key); swatch.style.background = color;
-        box.addEventListener('change', () => { if (box.checked) { hidden.delete(key); } else { hidden.add(key); } draw(); });
+        box.addEventListener('change', () => {
+            if (box.checked) { hidden.delete(key); } else { hidden.add(key); }
+            if (view?.pathLayers?.some(layer => layer.key === key)) { rebuildPaths(); renderPlotDetail(); }
+            draw();
+        });
         wrap.append(box, swatch, label); item.append(wrap); return item;
     }));
+}
+function renderOverlays(): void {
+    if (!view) { return; }
+    element('overlay-controls').hidden = view.overlayChoices === undefined;
+    const choices = element<HTMLSelectElement>('overlay-choice');
+    choices.replaceChildren(...(view.overlayChoices ?? []).map(file => { const option = node('option', file.label); option.value = file.key; return option; }));
+    const browse = node('option', 'Browse files…'); browse.value = ''; choices.append(browse);
+    element('overlay-files').replaceChildren(...(view.overlays ?? []).map(file => {
+        const item = node('li');
+        item.append(file.label, button('Remove', () => vscode.postMessage({ type: 'removeOverlay', key: file.key }), `Remove ${file.label}`));
+        if (file.error) { item.append(node('p', file.error, 'notice')); }
+        return item;
+    }));
+    const hint = view.pathLayers?.length
+        ? 'Click a polygon or node to inspect its connections. Arrows show lane directions. Drag to pan and scroll to zoom.'
+        : 'Drag to pan and scroll to zoom. Click an entity to inspect it, or click empty space to pick a point. Shift-drag sets a heading.';
+    element('plot-help').textContent = hint;
 }
 let drag: { x: number; y: number; moved: boolean; aim: boolean } | undefined;
 canvas.addEventListener('pointerdown', (event) => { drag = { x: event.offsetX, y: event.offsetY, moved: false, aim: event.shiftKey }; canvas.setPointerCapture(event.pointerId); });
@@ -348,8 +411,10 @@ canvas.addEventListener('pointermove', (event) => {
 canvas.addEventListener('pointerup', (event) => {
     const start = drag; drag = undefined;
     if (!start || start.moved) { return; }
+    const [x, y] = toWorld(event.offsetX, event.offsetY), feature = paths.hit(x, y, 7 / plot.scale);
+    if (feature?.kind === 'ynd') { selectPath(feature, false); return; }
     const hit = nearest(event.offsetX, event.offsetY, 7);
-    if (hit) { select(hit); } else { pick(event.offsetX, event.offsetY); }
+    if (hit) { select(hit); } else if (feature) { selectPath(feature, false); } else { pick(event.offsetX, event.offsetY); }
 });
 canvas.addEventListener('pointercancel', () => { drag = undefined; });
 canvas.addEventListener('wheel', (event) => { event.preventDefault(); zoom(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.offsetX, event.offsetY); }, { passive: false });
@@ -364,7 +429,8 @@ new MutationObserver(() => { renderLayers(); draw(); }).observe(document.body, {
 
 function available(tab: Tab): boolean {
     if (!view) { return false; }
-    return tab === 'overview' || (tab === 'entities' && view.entities.length > 0) || (tab === 'plot' && (view.entities.length > 0 || view.carGenerators.length > 0 || view.interiors.length > 0))
+    return tab === 'overview' || (tab === 'entities' && view.entities.length > 0) || (tab === 'plot' && (view.kind !== 'ytyp' || view.entities.length > 0 || view.carGenerators.length > 0 || view.interiors.length > 0))
+        || (tab === 'paths' && !!view.pathLayers?.length)
         || (tab === 'interiors' && view.interiors.length > 0) || (tab === 'archetypes' && view.archetypes.length > 0) || (tab === 'cars' && view.carGenerators.length > 0);
 }
 function tabCount(tab: Tab): string {
@@ -380,6 +446,7 @@ function showTab(tab: Tab): void {
         return tab;
     }));
     if (state.tab === 'plot') { draw(); }
+    if (state.tab === 'paths') { renderPathRows(); }
     save();
 }
 function renderAll(): void {
@@ -387,6 +454,7 @@ function renderAll(): void {
     element('title').textContent = view.title; element('title').title = view.path;
     element('path').title = view.path; element('path').hidden = false;
     element('export').textContent = view.source === 'xml' ? 'Edit as text' : 'Open as XML';
+    element('export').hidden = view.kind === 'ynv' || view.kind === 'ynd';
     element('facts').replaceChildren(...view.facts.flatMap((row) => [node('dt', row.name), node('dd', row.value)]));
     element('notes').replaceChildren(...view.notes.map((note) => node('li', note)));
     element('related').hidden = !view.related.length;
@@ -397,22 +465,28 @@ function renderAll(): void {
     const groups = element<HTMLSelectElement>('entity-group');
     groups.replaceChildren(...[['-1', 'All groups'] as [string, string], ...view.groups.map((group, index) => [String(index), group.label] as [string, string])].map(([value, label]) => { const option = node('option', label); option.value = value; return option; }));
     groups.value = String(entityGroup);
-    renderLayers(); renderInteriors(); renderCars(); select(selected); selectArchetype(selectedArchetype); renderPlotDetail();
+    renderLayers(); renderOverlays(); renderInteriors(); renderCars(); select(selected); selectArchetype(selectedArchetype); renderPlotDetail();
 }
 window.addEventListener('message', (event: MessageEvent<MapMessage>) => {
     if (!fromHost(event)) { return; }
     const message = event.data;
     if (message?.type === 'loading') { element('loading').hidden = false; element('error').hidden = true; status('Reading map file…'); }
     else if (message?.type === 'state') {
-        const same = state.path === message.data.path;
+        const same = state.path === message.data.path, oldOverlays = view?.overlays?.map(file => file.key);
         view = message.data; state.path = view.path;
-        selected = undefined; selectedArchetype = undefined; picked = undefined; entityGroup = -1; hidden.clear();
-        view.groups.forEach((group, index) => { if (!group.enabled) { hidden.add(`group:${index}`); } });
-        if (!same) { state.entityQuery = ''; state.archetypeQuery = ''; plot.fitted = false; }
+        selected = undefined; selectedArchetype = undefined; picked = undefined; entityGroup = -1;
+        if (!same || oldOverlays === undefined) {
+            hidden.clear(); view.groups.forEach((group, index) => { if (!group.enabled) { hidden.add(`group:${index}`); } });
+        }
+        if (!same) {
+            state.entityQuery = ''; state.archetypeQuery = ''; selectedPath = undefined; plot.fitted = false;
+            if (view.kind === 'ynv' || view.kind === 'ynd') { state.tab = 'plot'; }
+        }
+        if (JSON.stringify(oldOverlays) !== JSON.stringify(view.overlays?.map(file => file.key))) { plot.fitted = false; }
         element<HTMLInputElement>('entity-search').value = state.entityQuery; element<HTMLInputElement>('archetype-search').value = state.archetypeQuery;
         element('loading').hidden = true; element('error').hidden = true;
-        entities.reset(); archetypes.reset(); renderAll(); showTab(state.tab);
-        status(`${view.kind === 'ymap' ? 'Map data' : 'Archetype definitions'} loaded. The view refreshes when the file changes on disk.`);
+        entities.reset(); archetypes.reset(); pathRows.reset(); rebuildPaths(); renderAll(); showTab(state.tab);
+        status(`${view.title} loaded. The view refreshes when the file changes on disk.`);
         vscode.postMessage({ type: 'loaded', snapshotId: view.snapshotId });
     } else if (message?.type === 'error') {
         view = undefined; element('path').hidden = true; element('loading').hidden = true; element('error').hidden = false; element('error').textContent = message.message;
@@ -434,6 +508,8 @@ precisionSelect.addEventListener('change', () => { state.precision = Math.min(4,
 element('entity-search').addEventListener('input', () => { state.entityQuery = element<HTMLInputElement>('entity-search').value.slice(0, 256); entities.reset(); entities.render(filteredEntities()); save(); });
 element('entity-group').addEventListener('change', () => { entityGroup = Number(element<HTMLSelectElement>('entity-group').value); entities.reset(); entities.render(filteredEntities()); });
 element('archetype-search').addEventListener('input', () => { state.archetypeQuery = element<HTMLInputElement>('archetype-search').value.slice(0, 256); archetypes.reset(); archetypes.render(filteredArchetypes()); save(); });
+element('path-search').addEventListener('input', () => { pathRows.reset(); renderPathRows(); });
+element('overlay-add').addEventListener('click', () => vscode.postMessage({ type: 'addOverlay', key: element<HTMLSelectElement>('overlay-choice').value || undefined }));
 element('reload').addEventListener('click', () => vscode.postMessage({ type: 'reload' }));
 element('path').addEventListener('click', () => { if (view) { copy(view.path, 'file path'); } });
 element('export').addEventListener('click', () => vscode.postMessage({ type: 'exportXml' }));

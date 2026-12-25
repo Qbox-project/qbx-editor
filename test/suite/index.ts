@@ -15,6 +15,7 @@ import { runAssetHostTests } from './assetsHost';
 import { runMapManifestHostTest, runViewerHostTests, runYmtHostTest } from './viewersHost';
 import { runAudioHostTests } from './audioHost';
 import { runAwcHostTests } from './awcHost';
+import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
 import { runSettingsSchemaTests } from './settingsSchema';
 import { runHoverLevelTests } from './hoverLevels';
@@ -74,6 +75,7 @@ const tests: Test[] = [
     ['Map manifest viewer file associations, tables and refresh', runMapManifestHostTest],
     ['FiveM audio editor document lifecycle and file associations', runAudioHostTests],
     ['Game assets: wave bank preview, edits and DAT54 selection', runAwcHostTests],
+    ['Game assets: navigation mesh and road overlays', runPathHostTests],
     ['Game assets: particle dictionaries and playback snippets', runYptHostTests],
     ['settings.json suggests and checks the rules of the running server', runSettingsSchemaTests],
     ['hover levels follow the buttons, the default level and the remembered one', runHoverLevelTests],

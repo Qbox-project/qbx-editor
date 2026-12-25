@@ -6,7 +6,7 @@ export const MAX_SCOPE_FILES = 5000;
 const MAX_SCOPE_ENTRIES = 20_000, MAX_SCOPE_DEPTH = 12, MAX_ANCESTORS = 12;
 const MANIFESTS = ['fxmanifest.lua', '__resource.lua'];
 const EXCLUDED = new Set(['node_modules', 'vendor']);
-const EXTENSIONS = ['.ymap.xml', '.ytyp.xml', '.ydr', '.ydd', '.yft', '.ybn', '.ytd', '.ymap', '.ytyp', '.ycd', '.ypt', '.ymt', '.awc'];
+const EXTENSIONS = ['.ymap.xml', '.ytyp.xml', '.ydr', '.ydd', '.yft', '.ybn', '.ytd', '.ymap', '.ytyp', '.ycd', '.ypt', '.ymt', '.awc', '.ynd', '.ynv'];
 
 export interface ScopeFile { path: string; relative: string; stem: string; extension: string }
 export interface AssetScope { root: string; resource: boolean; files: ScopeFile[]; incomplete: boolean }

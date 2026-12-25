@@ -22,13 +22,24 @@ export interface MapArchetypeRow {
 }
 export interface MapCarGenerator { id: number; model: string; hash: number; position: Vec3; heading: number; length: number; flags: number; colors: number[]; livery: number }
 export interface MapRelatedFile { id: string; label: string; role: string }
+export interface PathTarget { areaId: number; id: number }
+export interface RoadLink extends PathTarget { forwardLanes: number; backwardLanes: number }
+export interface RoadNode extends PathTarget { position: Vec3; flags: string; links: RoadLink[] }
+export interface NavPolygon { id: number; points: Vec3[]; flags: string; neighbors: PathTarget[] }
+export type PathLayer = { key: string; label: string } & (
+    { kind: 'ynd'; nodes: RoadNode[] } | { kind: 'ynv'; areaId: number; polygons: NavPolygon[] }
+);
 export interface MapView {
-    snapshotId: string; kind: 'ymap' | 'ytyp'; source: 'binary' | 'xml'; title: string; path: string;
+    snapshotId: string; kind: 'ymap' | 'ytyp' | 'ynv' | 'ynd'; source: 'binary' | 'xml'; title: string; path: string;
     facts: { name: string; value: string }[]; notes: string[]; groups: MapGroup[]; entities: MapEntityRow[]; interiors: MapInterior[];
     archetypes: MapArchetypeRow[]; carGenerators: MapCarGenerator[]; related: MapRelatedFile[]; bounds?: [Vec3, Vec3];
+    pathLayers?: PathLayer[];
+    overlayChoices?: { key: string; label: string }[];
+    overlays?: { key: string; label: string; error?: string }[];
 }
 export type MapMessage = { type: 'loading' } | { type: 'state'; data: MapView } | { type: 'error'; message: string } | { type: 'status'; message: string }
     | { type: 'surfaces'; requestId: number; heights: number[] };
 export type MapAction = { type: 'ready' | 'reload' | 'exportXml' | 'openText' } | { type: 'loaded'; snapshotId: string }
+    | { type: 'addOverlay'; key?: string } | { type: 'removeOverlay'; key: string }
     | { type: 'copy'; text: string; label: string } | { type: 'openRelated'; id: string }
     | { type: 'surfaces'; requestId: number; interior: number; x: number; y: number; low: number; high: number };

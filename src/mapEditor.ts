@@ -17,9 +17,11 @@ import { buildMapView, type LinkedMapFile } from './mapView';
 import type { MetaFile } from './metaFormat';
 import type { LodMesh } from './modelFormat';
 import { metaToXml } from './metaXml';
+import { isMapPlacementFile, isPathFile, pathRecordCount, pathView, readPathLayer } from './pathLayers';
 
 export const MAP_VIEW_TYPE = 'qbxLua.mapViewer';
 const MAX_LINKED_FILES = 200, MAX_LINKED_BYTES = 16 * 1024 * 1024, MAX_COLLISION_FILES = 48, SURFACE_MARGIN = 0.5;
+const MAX_OVERLAYS = 12, MAX_PATH_RECORDS = 512 * 1024;
 const viewerRequests = new Set<string>();
 
 
@@ -39,8 +41,10 @@ export class MapEditor implements vscode.Disposable {
     private names = new Map<number, string>();
     private xml = false;
     private scope: AssetScope | undefined;
+    private baseView?: MapView;
     private readonly surfaces = new Map<number, SurfaceIndex>();
     private readonly related = new Map<string, vscode.Uri>();
+    private readonly overlayFiles = new Map<string, { uri: vscode.Uri; watcher: vscode.Disposable }>();
     private readonly subscriptions: vscode.Disposable[] = [];
     private readonly loaded = new vscode.EventEmitter<MapView>();
     readonly onDidLoad = this.loaded.event;
@@ -75,13 +79,14 @@ export class MapEditor implements vscode.Disposable {
         const files: LinkedMapFile[] = [];
         if (this.uri.scheme !== 'file') { return files; }
         const scope = await scanAssetScope(this.uri.fsPath, isCurrent);
+        if (!isCurrent()) { return files; }
         this.scope = scope; this.names = scopeNames(scope);
         const candidates = scope.files.filter((file) => ['.ymap', '.ytyp', '.ymap.xml', '.ytyp.xml'].includes(file.extension) && path.resolve(file.path) !== self).slice(0, MAX_LINKED_FILES);
         for (const candidate of candidates) {
             if (!isCurrent()) { break; }
             const document = await fs.stat(candidate.path).then((stat) => stat.size > MAX_LINKED_BYTES ? undefined : fs.readFile(candidate.path))
                 .then((bytes) => bytes && readMapFile(bytes)).then((parsed) => parsed?.document, () => undefined);
-            if (!document) { continue; }
+            if (!document || !isCurrent()) { continue; }
             const id = String(files.length);
             files.push({ id, label: candidate.relative, document });
             this.related.set(id, vscode.Uri.file(candidate.path));
@@ -125,9 +130,28 @@ export class MapEditor implements vscode.Disposable {
     }
     async load(bytes?: Buffer): Promise<void> {
         const generation = ++this.generation;
+        this.baseView = undefined;
         this.post({ type: 'loading' });
         try {
-            const parsed = await readMapFile(bytes ?? await readBounded(this.uri, MAX_ASSET_BYTES));
+            const data = bytes ?? await readBounded(this.uri, MAX_ASSET_BYTES);
+            if (isPathFile(this.uri.path)) {
+                const layer = await readPathLayer(data, this.uri.toString(), path.posix.basename(this.uri.path));
+                if (!this.current(generation)) { return; }
+                const view = pathView(layer, this.uri.scheme === 'file' ? this.uri.fsPath : this.uri.toString(true), randomBytes(16).toString('hex'));
+                if (this.uri.scheme === 'file') {
+                    const scope = await scanAssetScope(this.uri.fsPath, () => this.current(generation)).catch((error) => {
+                        view.notes.push(`Related files could not be listed: ${errorText(error)}`);
+                        return undefined;
+                    });
+                    if (!this.current(generation)) { return; }
+                    this.scope = scope;
+                    this.names = scope ? scopeNames(scope) : new Map();
+                }
+                this.baseView = view;
+                await this.loadOverlays(generation);
+                return;
+            }
+            const parsed = await readMapFile(data);
             if (!this.current(generation)) { return; }
             this.related.clear(); this.surfaces.clear(); this.scope = undefined;
             this.names = new Map();
@@ -146,11 +170,89 @@ export class MapEditor implements vscode.Disposable {
             view.notes.unshift(...notes);
             await this.collision(view, () => this.current(generation)).catch((error) => view.notes.push(`Collision was not read: ${errorText(error)}`));
             if (!this.current(generation)) { return; }
-            this.meta = parsed.meta; this.xml = parsed.document.source === 'xml'; this.view = view;
-            this.post({ type: 'state', data: view });
+            this.meta = parsed.meta; this.xml = parsed.document.source === 'xml';
+            this.baseView = view;
+            await this.loadOverlays(generation);
         } catch (error) {
             if (this.current(generation)) { this.view = undefined; this.meta = undefined; this.post({ type: 'error', message: errorText(error) }); }
         }
+    }
+    private acceptsOverlay(file: string): boolean {
+        return isPathFile(file) || (isPathFile(this.uri.path) && isMapPlacementFile(file));
+    }
+    private async loadOverlays(generation: number): Promise<void> {
+        const base = this.baseView;
+        if (!base || !this.current(generation)) { return; }
+        const view = { ...base, pathLayers: base.pathLayers?.slice() };
+        if (view.kind !== 'ytyp') {
+            const scopeFiles = this.scope?.files ?? [];
+            view.overlayChoices = scopeFiles.filter(file => this.acceptsOverlay(file.path)).map(file => ({
+                key: vscode.Uri.file(file.path).toString(), label: file.relative,
+            })).filter(file => file.key !== this.uri.toString() && !this.overlayFiles.has(file.key));
+            view.overlays = [];
+            let totalRecords = view.pathLayers?.reduce((sum, layer) => sum + pathRecordCount(layer), 0) ?? 0;
+            for (const [key, { uri }] of this.overlayFiles) {
+                if (!this.current(generation)) { return; }
+                const label = scopeFiles.find(file => file.path === uri.fsPath)?.relative ?? path.posix.basename(uri.path);
+                try {
+                    const bytes = await readBounded(uri, MAX_ASSET_BYTES);
+                    if (!this.current(generation)) { return; }
+                    if (isPathFile(uri.path)) {
+                        const layer = await readPathLayer(bytes, key, label);
+                        const records = pathRecordCount(layer);
+                        if (totalRecords + records > MAX_PATH_RECORDS) { throw new Error('The combined path overlays exceed the geometry inspection limit. Remove another file to load this overlay.'); }
+                        totalRecords += records;
+                        (view.pathLayers ??= []).push(layer);
+                    } else {
+                        const { document } = await readMapFile(bytes);
+                        if (document.kind !== 'ymap') { throw new Error('Expected YMAP placement data.'); }
+                        const map = buildMapView(document, label, uri.fsPath, { files: [], names: this.names });
+                        view.groups = map.groups; view.entities = map.entities; view.carGenerators = map.carGenerators; view.bounds = map.bounds;
+                        if (view.groups.length) { view.groups[0].label = `Placements · ${label}`; }
+                    }
+                    view.overlays.push({ key, label });
+                } catch (error) {
+                    view.overlays.push({ key, label, error: errorText(error) });
+                }
+            }
+        }
+        if (this.current(generation)) { this.view = view; this.post({ type: 'state', data: view }); }
+    }
+    private async refreshOverlays(): Promise<void> {
+        // A primary file read already in flight will pick up the latest overlay selection.
+        if (this.baseView) {
+            this.baseView.snapshotId = randomBytes(16).toString('hex');
+            await this.loadOverlays(++this.generation);
+        }
+    }
+    private async addOverlay(key?: string): Promise<void> {
+        if (!this.view || this.view.kind === 'ytyp') { return; }
+        let files: readonly vscode.Uri[];
+        if (key !== undefined) {
+            const choice = this.scope?.files.find(file => this.acceptsOverlay(file.path) && vscode.Uri.file(file.path).toString() === key);
+            if (!choice) { return; }
+            files = [vscode.Uri.file(choice.path)];
+        } else {
+            const filters = isPathFile(this.uri.path) ? ['ynv', 'ynd', 'ymap', 'ymap.xml'] : ['ynv', 'ynd'];
+            files = await vscode.window.showOpenDialog({ title: 'Choose map overlays', canSelectMany: true,
+                defaultUri: vscode.Uri.joinPath(this.uri, '..'), filters: { 'Map overlays': filters } }) ?? [];
+        }
+        let changed = false, limited = false;
+        if (this.disposed) { return; }
+        for (const uri of files) {
+            const key = uri.toString();
+            if (!this.acceptsOverlay(uri.path) || key === this.uri.toString() || this.overlayFiles.has(key)) { continue; }
+            if (isMapPlacementFile(uri.path)) {
+                for (const [prior, file] of this.overlayFiles) {
+                    if (isMapPlacementFile(file.uri.path)) { file.watcher.dispose(); this.overlayFiles.delete(prior); }
+                }
+            }
+            if (this.overlayFiles.size >= MAX_OVERLAYS) { limited = true; continue; }
+            this.overlayFiles.set(key, { uri, watcher: watchFile(uri, () => void this.refreshOverlays()) });
+            changed = true;
+        }
+        if (changed) { await this.refreshOverlays(); }
+        if (limited) { this.post({ type: 'status', message: `Remove an overlay to add another. Up to ${MAX_OVERLAYS} can be open at once.` }); }
     }
     private async handle(value: unknown): Promise<void> {
         if (this.disposed || !record(value) || typeof value.type !== 'string') { return; }
@@ -162,7 +264,11 @@ export class MapEditor implements vscode.Disposable {
         } else if (message.type === 'ready') { this.ready = true; this.post(this.snapshot); }
         else if (message.type === 'loaded') { if (this.view && message.snapshotId === this.view.snapshotId) { this.loaded.fire(this.view); } }
         else if (message.type === 'reload') { await this.load(); }
-        else if (message.type === 'copy') {
+        else if (message.type === 'addOverlay') { await this.addOverlay(message.key); }
+        else if (message.type === 'removeOverlay') {
+            const file = this.overlayFiles.get(message.key);
+            if (file) { file.watcher.dispose(); this.overlayFiles.delete(message.key); await this.refreshOverlays(); }
+        } else if (message.type === 'copy') {
             const status = await copyFromWebview(message.text, message.label);
             if (status) { this.post({ type: 'status', message: status }); }
         } else if (message.type === 'surfaces') {
@@ -183,6 +289,7 @@ export class MapEditor implements vscode.Disposable {
     dispose(): void {
         if (this.disposed) { return; }
         this.disposed = true; ++this.generation;
+        for (const file of this.overlayFiles.values()) { file.watcher.dispose(); }
         this.subscriptions.forEach((subscription) => subscription.dispose());
     }
 }

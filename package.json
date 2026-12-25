@@ -468,6 +468,12 @@
         "icon": "$(sparkle)"
       },
       {
+        "command": "qbxLua.openPathViewer",
+        "title": "%command.openPathViewer.title%",
+        "category": "FiveM",
+        "icon": "$(map)"
+      },
+      {
         "command": "qbxLua.newTextureDictionary",
         "title": "%command.newTextureDictionary.title%",
         "category": "FiveM",
@@ -514,6 +520,11 @@
           "command": "qbxLua.openYptViewer",
           "when": "resourceScheme == file && resourceFilename =~ /\\.(ypt)$/i",
           "group": "navigation@56"
+        },
+        {
+          "command": "qbxLua.openPathViewer",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.(ynv|ynd)$/i",
+          "group": "navigation@57"
         },
         {
           "command": "qbxLua.openAudioEditor",
@@ -1089,6 +1100,12 @@
         "priority": "default"
       },
       {
+        "viewType": "qbxLua.pathViewer",
+        "displayName": "%customEditor.pathViewer.displayName%",
+        "selector": [{ "filenamePattern": "*.ynv" }, { "filenamePattern": "*.ynd" }],
+        "priority": "default"
+      },
+      {
         "viewType": "qbxLua.audioEditor",
         "displayName": "%customEditor.audioEditor.displayName%",
         "selector": [{ "filenamePattern": "*.dat{4,10,15,16,22,54,149,150,151}.rel" }],
@@ -1256,6 +1273,7 @@
               "onCommand:qbxLua.openAudioEditor",
               "onCommand:qbxLua.openAwcEditor",
               "onCommand:qbxLua.openYptViewer",
+              "onCommand:qbxLua.openPathViewer",
               "onCommand:qbxLua.openModelViewer",
               "onCommand:qbxLua.openAnimViewer",
               "onCommand:qbxLua.openTextureViewer"

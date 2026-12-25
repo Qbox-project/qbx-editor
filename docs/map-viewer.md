@@ -15,6 +15,18 @@ Binary files (RSC7 Meta) and XML files are both read. XML `.ymap` and `.ytyp` fi
 | **Archetypes** | For `.ytyp` files: each archetype's kind, size, LOD distance and dictionaries, and how often maps in the resource place it. |
 | **Car generators** | Model or population group, position and heading. |
 
+## Navigation meshes and road paths
+
+Open a `.ynv` or `.ynd` directly to see its world coordinates on the top-down
+map. Select a polygon to inspect its flags and neighbors, or a road node to see
+its links and lane counts in each direction. The **Paths** table also lets you
+select a polygon or node by ID.
+
+On a YMAP, choose a path file in **Top-down map** and click **Add overlay**.
+You can add adjacent tiles and follow links across them. Targets outside the
+loaded tiles display their area and ID. From a path file, you can also overlay
+a YMAP to inspect placements alongside the paths.
+
 ## Copying coordinates
 
 **Copy as** chooses the spelling: `vec3(x, y, z)`, `vector3(x, y, z)`, `{ x =, y =, z = }` or plain numbers. **Decimals** sets the rounding. Positions copied with a heading use four components.
