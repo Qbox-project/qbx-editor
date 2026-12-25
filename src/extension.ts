@@ -275,6 +275,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open Audio Editor', { 'Audio metadata': ['rel', 'dat'] }, /\.dat(?:\d+\.rel)?$/i);
             if (target) { await vscode.commands.executeCommand('vscode.openWith', target, 'qbxLua.audioEditor'); }
         }),
+        vscode.commands.registerCommand('qbxLua.createPlayableSound', async (uri?: unknown) =>
+            (await import('./audioEditor.js')).createPlayableSound(uri instanceof vscode.Uri ? uri : undefined)),
         vscode.window.registerCustomEditorProvider('qbxLua.textureViewer', {
             onDidChangeCustomDocument: textureEdits.event,
             openCustomDocument: async (uri: vscode.Uri, open: vscode.CustomDocumentOpenContext) => (await textures()).openCustomDocument(uri, open),

@@ -450,6 +450,12 @@
         "icon": "$(file-media)"
       },
       {
+        "command": "qbxLua.createPlayableSound",
+        "title": "%command.createPlayableSound.title%",
+        "category": "FiveM",
+        "icon": "$(unmute)"
+      },
+      {
         "command": "qbxLua.openAudioEditor",
         "title": "%command.openAudioEditor.title%",
         "category": "FiveM",
@@ -517,6 +523,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "command": "qbxLua.createPlayableSound",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.dat(54\\.rel)?$/i",
+          "group": "navigation@59"
+        },
         {
           "command": "qbxLua.openAwcEditor",
           "when": "resourceScheme == file && resourceFilename =~ /\\.(awc)$/i",

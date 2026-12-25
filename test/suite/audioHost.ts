@@ -3,7 +3,10 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { AudioDocument } from '../../src/audioEditor';
+import { AudioDocument, showAudioEditor } from '../../src/audioEditor';
+import { audioHash, readAudioRel } from '../../src/audioRel';
+import { findWaveBanks, hex } from '../../src/awcReferences';
+import { checkSoundMounts, nativeNameProblem, playableLua } from '../../src/soundAuthoring';
 
 // An empty data block holds just the version. The path table, index and both reference tables have zero entries.
 function emptyDat54(version = 1): Buffer {
@@ -89,6 +92,120 @@ async function waitForTab(uri: vscode.Uri, custom: boolean): Promise<vscode.Tab>
     throw new Error(`Timed out waiting for ${custom ? 'the FiveM audio editor' : 'a text editor'} to open ${uri.fsPath}.`);
 }
 
+async function exerciseSoundSetReveal(document: AudioDocument, set: string, event: string, bank: string): Promise<void> {
+    const panel = vscode.window.createWebviewPanel('qbxLua.test.soundSet', 'SoundSet test', vscode.ViewColumn.One);
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Timed out waiting for the SoundSet reveal.')), 15_000);
+            panel.webview.onDidReceiveMessage(value => {
+                if (value?.type === 'testFiltered') {
+                    void panel.webview.postMessage({ ...document.view(), request: { type: 'reveal', setHash: audioHash(set), eventHash: audioHash(event) } });
+                } else if (value?.type === 'testReveal') {
+                    clearTimeout(timeout);
+                    try {
+                        assert.ok(value.visible, 'revealing an event shows its SoundSet, mapping and Lua example');
+                        assert.match(value.range, /Event 2 of 2/);
+                        assert.equal(value.query, '');
+                        assert.equal(value.checked, String(audioHash(set)));
+                        assert.ok(value.event.startsWith(event));
+                        assert.ok(value.event.endsWith('(' + hex(audioHash(event)) + ')'));
+                        assert.equal(value.code, playableLua(set, event, bank));
+                        resolve();
+                    } catch (error) { reject(error); }
+                }
+            });
+            showAudioEditor(document, panel);
+            const html = panel.webview.html;
+            const nonce = /<script nonce="([a-f0-9]+)">/.exec(html)?.[1];
+            assert.ok(nonce);
+            panel.webview.html = html.replace('</body>', `<script nonce="${nonce}">
+                window.addEventListener('message', ({ data }) => {
+                    if (data.type !== 'state') return;
+                    if (data.request?.type === 'reveal') {
+                        vscode.postMessage({ type: 'testReveal', visible: !el('set-details').hidden && !el('playable-example').hidden,
+                            range: el('event-range').textContent, query: search.value, checked: rows.querySelector('input:checked')?.value,
+                            event: el('event-name').textContent, code: el('lua-example').textContent });
+                    } else {
+                        search.value = 'no such entry'; search.dispatchEvent(new Event('input'));
+                        vscode.postMessage({ type: 'testFiltered' });
+                    }
+                });
+            </script></body>`);
+        });
+    } finally { panel.dispose(); }
+}
+
+async function playableLifecycle(root: vscode.Uri): Promise<void> {
+    const uri = vscode.Uri.joinPath(root, 'audio', 'playable.dat54.rel');
+    const bankUri = vscode.Uri.joinPath(root, 'sfx', 'dlc_playable', 'effects.awc');
+    const manifestUri = vscode.Uri.joinPath(root, 'fxmanifest.lua');
+    await fs.mkdir(path.dirname(uri.fsPath), { recursive: true });
+    await fs.mkdir(path.dirname(bankUri.fsPath), { recursive: true });
+    await fs.writeFile(uri.fsPath, emptyDat54());
+    await fs.writeFile(bankUri.fsPath, '');
+    const declared = [
+        "data_file('AUDIO_SOUNDDATA', './audio/*.dat')",
+        "data_file ('AUDIO_WAVEPACK') ('sfx/dlc_*/')",
+    ].join('\n');
+    const name = 'dlc_playable/effects', container = audioHash(name);
+    const check = () => checkSoundMounts(uri, container, name, () => true);
+    await fs.writeFile(manifestUri.fsPath, declared);
+    assert.match((await check()).notes.join('\n'), /matching AUDIO_WAVEPACK and AUDIO_SOUNDDATA/);
+    await fs.writeFile(manifestUri.fsPath, [
+        "-- data_file 'AUDIO_WAVEPACK' 'sfx/dlc_playable'",
+        "data_file 'AUDIO_WAVEPACK' 'sfx/dlc_other'",
+        "data_file('AUDIO_SOUNDDATA', prefix .. 'audio/playable.dat')",
+    ].join('\n'));
+    assert.deepEqual((await findWaveBanks(uri)).map(bank => bank.relative), []);
+    assert.equal((await findWaveBanks(uri, () => true, true))[0]?.packDirectory, 'sfx/dlc_playable');
+    const missing = (await check()).notes.join('\n');
+    assert.ok(missing.includes("data_file 'AUDIO_SOUNDDATA' 'audio/playable.dat'"));
+    assert.ok(missing.includes("data_file 'AUDIO_WAVEPACK' 'sfx/dlc_playable'"));
+    assert.match(nativeNameProblem('0x1234') ?? '', /actual name/);
+    assert.ok(playableLua("O'Brien", 'click', name).includes("'O\\'Brien'"));
+
+    const edits = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<AudioDocument>>();
+    const history: vscode.CustomDocumentEditEvent<AudioDocument>[] = [];
+    edits.event(edit => history.push(edit));
+    const open = { backupId: undefined, untitledDocumentData: undefined };
+    const document = await AudioDocument.open(uri, open, edits);
+    const set = 'door_set', child = 'door_sample';
+    try {
+        document.createPlayable(set, 'open', { name: child, container: name, wave: 'door', slot: 0 }, [missing], name);
+        assert.equal(history.length, 1, 'creating a child plus its event emits one edit');
+        assert.equal(hashes(document).length, 2);
+        assert.deepEqual(await fs.readFile(uri.fsPath), emptyDat54());
+        await history[0].undo();
+        assert.deepEqual(hashes(document), []);
+        await history[0].redo();
+        assert.throws(() => document.createPlayable(set, 'open', child, [], name), /already exists/);
+        assert.throws(() => document.createPlayable('collision', 'play', { name: 'collision', container: name, wave: 'door', slot: 0 }, [], name), /already exists/);
+        assert.equal(history.length, 1);
+        assert.equal(hashes(document).length, 2);
+        document.createPlayable(set, 'shut', child, [missing], name);
+        assert.equal(history.length, 2, 'mapping an existing SimpleSound emits one edit');
+        const view = document.view();
+        assert.ok(view.type === 'state');
+        const lastEvent = view.entries.find(entry => entry.soundSet)?.soundSet?.events[1].eventName;
+        assert.ok(lastEvent);
+        await exerciseSoundSetReveal(document, set, lastEvent, name);
+        assert.equal(history.length, 2, 'revealing a mapping must leave the undo stack untouched');
+        await history[1].undo();
+        await document.save();
+        const eventsOnDisk = async () => readAudioRel(await fs.readFile(uri.fsPath)).entries.find(entry => entry.soundSet)?.soundSet?.events ?? [];
+        assert.equal((await eventsOnDisk()).length, 1);
+        await history[1].redo();
+        await document.save();
+        assert.deepEqual(new Set((await eventsOnDisk()).map(item => item.eventHash)), new Set([audioHash('open'), audioHash('shut')]));
+        await vscode.commands.executeCommand('vscode.openWith', uri, 'qbxLua.audioEditor');
+        const tab = await waitForTab(uri, true);
+        await vscode.commands.executeCommand('qbxLua.createPlayableSound');
+        await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+        assert.equal(tab.isDirty, false, 'opening the playable-sound workflow and cancelling preserves the saved dictionary');
+        await vscode.window.tabGroups.close(tab);
+    } finally { document.dispose(); edits.dispose(); }
+}
+
 export async function runAudioHostTests(): Promise<void> {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qbx-audio-host-'));
     const folder = vscode.Uri.file(root);
@@ -98,6 +215,7 @@ export async function runAudioHostTests(): Promise<void> {
     try {
         await fs.writeFile(uri.fsPath, emptyDat54());
         await documentLifecycle(uri, folder);
+        await playableLifecycle(vscode.Uri.joinPath(folder, 'playable_resource'));
         await fs.writeFile(plain.fsPath, 'ordinary text data\n');
         await vscode.commands.executeCommand('vscode.open', plain);
         await waitForTab(plain, false);

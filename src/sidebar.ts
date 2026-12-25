@@ -16,6 +16,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
         { label: 'New Texture Dictionary', command: 'qbxLua.newTextureDictionary', icon: 'new-file', detail: 'Make a .ytd from PNG files, with mip levels and compression done for you.' },
         { label: 'Open Audio Editor', command: 'qbxLua.openAudioEditor', icon: 'unmute', detail: 'Inspect a GTA audio dictionary, duplicate records or add a wave reference.' },
         { label: 'Open Wave Bank', command: 'qbxLua.openAwcEditor', icon: 'unmute', detail: 'Browse wave streams, listen to a sample, or import recordings into a supported bank.' },
+        { label: 'Create Playable Sound', command: 'qbxLua.createPlayableSound', icon: 'add', detail: 'Map a DAT54 event to a wave and copy the Lua call that plays it.' },
         { label: 'Open Particle Dictionary', command: 'qbxLua.openYptViewer', icon: 'sparkle', detail: 'Browse effects, emitters and textures, and copy a CfxLua playback snippet.' },
         { label: 'Open Navigation and Road Paths', command: 'qbxLua.openPathViewer', icon: 'map', detail: 'Inspect walkable polygons, road links and lane directions on a map.' },
         { label: 'Open Text Dictionary', command: 'qbxLua.openGxt2Editor', icon: 'symbol-string', detail: 'Find labels by text or hash, edit translations and compare language dictionaries.' },

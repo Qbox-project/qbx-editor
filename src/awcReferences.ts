@@ -4,39 +4,23 @@ import * as vscode from 'vscode';
 import { assetGlobMatches, assetHash, readAssetBytes } from './assetInventory';
 import { scanAssetScope } from './assetScope';
 import { audioHash, type AudioRelEntry } from './audioRel';
+import { readAudioMounts } from './audioMounts';
 import { MAX_AWC_BYTES, readAwc, type AwcStream } from './awcFormat';
-import { parseManifest } from './manifestLite';
 
 export const AWC_ID_MASK = 0x1fffffff;
 export const hex = (value: number): string => '0x' + value.toString(16).toUpperCase().padStart(8, '0');
 const manifests = ['fxmanifest.lua', '__resource.lua'];
-export interface WaveBankLocation { root: string; relative: string; container: string; hash: number }
+export interface WaveBankLocation { root: string; relative: string; container: string; hash: number; packDirectory: string }
 type Sound = NonNullable<AudioRelEntry['simpleSound']>;
 
 /** Match literal manifest paths against discovered directories. Never open a path taken from REL or Lua. */
-export async function findWaveBanks(uri: vscode.Uri, current: () => boolean = () => true): Promise<WaveBankLocation[]> {
+export async function findWaveBanks(uri: vscode.Uri, current: () => boolean = () => true, includeUnmounted = false): Promise<WaveBankLocation[]> {
     if (uri.scheme !== 'file') { throw new Error('Wave pack lookup requires a local resource folder.'); }
     const scope = await scanAssetScope(uri.fsPath, current);
     if (!current()) { return []; }
     const files = scope.files.filter(file => file.extension === '.awc');
-    const declared: string[] = [];
-    let hasWavepacks = false;
-    if (scope.resource) {
-        const manifest = (await Promise.all(manifests.map(async name =>
-            (await stat(path.join(scope.root, name)).catch(() => undefined))?.isFile() ? name : undefined))).find(Boolean);
-        if (!manifest) { throw new Error('The resource manifest changed during wave pack lookup.'); }
-        const source = await readAssetBytes(scope.root, manifest, 1024 * 1024);
-        for (const entry of parseManifest(source.toString('utf8'))) {
-            if (entry.name !== 'data_file' || entry.values[0]?.text.toUpperCase() !== 'AUDIO_WAVEPACK') { continue; }
-            hasWavepacks = true;
-            for (const value of entry.values.slice(1)) {
-                const directory = value.text.replaceAll('\\', '/');
-                if (!directory || directory.startsWith('@') || directory.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(directory)
-                    || directory.split('/').includes('..')) { continue; }
-                declared.push(directory.replace(/^\.\//, '').replace(/\/+$/, '') || '.');
-            }
-        }
-    }
+    const mounts = scope.resource ? await readAudioMounts(scope.root) : undefined;
+    const declared = mounts?.wavePacks ?? [];
     const exact = new Set(declared.filter(pattern => !/[?*]/.test(pattern)).map(pattern => pattern.toLowerCase()));
     const globs = declared.filter(pattern => /[?*]/.test(pattern)).map(pattern => pattern.toLowerCase());
     const directories = new Map<string, boolean>();
@@ -68,19 +52,23 @@ export async function findWaveBanks(uri: vscode.Uri, current: () => boolean = ()
         if (!current()) { break; }
         const parts = file.relative.split('/');
         parts[parts.length - 1] = file.stem;
-        const containers = new Set<string>();
-        if (hasWavepacks) {
+        const containers = new Map<string, string>();
+        if (declared.length) {
             for (let depth = parts.length - 1; depth > 0; depth--) {
-                if (mounted(parts.slice(0, depth).join('/'))) { containers.add(parts.slice(depth - 1).join('/')); }
+                const directory = parts.slice(0, depth).join('/');
+                if (mounted(directory)) { containers.set(parts.slice(depth - 1).join('/'), directory); }
             }
-            if (exact.has('.')) { containers.add(path.basename(scope.root) + '/' + parts.join('/')); }
-        } else {
-            containers.add(parts.slice(-2).join('/'));
+            if (exact.has('.')) { containers.set(path.basename(scope.root) + '/' + parts.join('/'), '.'); }
+        }
+        if (!containers.size && (!mounts?.hasWavePacks || includeUnmounted)) {
+            const directory = path.posix.dirname(file.relative);
+            const container = parts.length === 1 && includeUnmounted ? path.basename(scope.root) + '/' + file.stem : parts.slice(-2).join('/');
+            containers.set(container, directory);
         }
         if (!containers.size || !await belongs(path.posix.dirname(file.relative))) { continue; }
-        for (const container of containers) {
+        for (const [container, packDirectory] of containers) {
             if (/^[\x20-\x7e]{1,1024}$/.test(container)) {
-                results.push({ root: scope.root, relative: file.relative, container, hash: assetHash(container) });
+                results.push({ root: scope.root, relative: file.relative, container, hash: assetHash(container), packDirectory });
             }
         }
     }
@@ -175,8 +163,8 @@ export async function resolveWaveReference(uri: vscode.Uri, sound: Sound, curren
     return { uri: vscode.Uri.file(path.join(bank.root, bank.relative)), bytes, stream };
 }
 
-export async function pickWaveReference(uri: vscode.Uri, names: ReadonlyMap<number, string>, entries: readonly AudioRelEntry[], current: () => boolean) {
-    const banks = await findWaveBanks(uri, current);
+export async function pickWaveReference(uri: vscode.Uri, names: ReadonlyMap<number, string>, entries: readonly AudioRelEntry[], current: () => boolean, includeUnmounted = false) {
+    const banks = await findWaveBanks(uri, current, includeUnmounted);
     if (!current()) { return; }
     if (!banks.length) { throw new Error('No local wave banks found. Check the resource wave pack declarations or use Add simple sound to enter a path manually.'); }
     const bank = (await chooseBank(banks, 'Choose Wave Bank'))?.bank;
@@ -207,5 +195,5 @@ export async function pickWaveReference(uri: vscode.Uri, names: ReadonlyMap<numb
         prompt: `AWC stores 29 bits (${hex(choice.stream.id)}). Enter the stream name or full 32-bit REL hash, including its high three bits.`,
         value: typed ?? (choice.known.length === 1 ? choice.known[0] : undefined),
         validateInput: value => waveIdentityProblem(value, choice.stream.id) });
-    return wave && current() ? { container: bank.container, wave } : undefined;
+    return wave && current() ? { container: bank.container, wave, bank } : undefined;
 }

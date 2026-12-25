@@ -38,6 +38,7 @@
   "command.openYmtViewer.title": "Open YMT Viewer",
   "command.openTextureViewer.title": "Open Texture Viewer",
   "command.openAudioEditor.title": "Open Audio Editor",
+  "command.createPlayableSound.title": "Create Playable Sound",
   "customEditor.audioEditor.displayName": "FiveM Audio Editor",
   "command.openAwcEditor.title": "Open Wave Bank",
   "customEditor.awcEditor.displayName": "FiveM Wave Bank Editor",

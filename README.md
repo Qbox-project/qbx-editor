@@ -52,7 +52,7 @@ The language server is included. You can work on a single resource or an entire
 | server.cfg support | Complete commands, variables and resource names, and check what a server starts against the resources beside it. |
 | Lua utilities | Calculate joaat hashes, pick RGB/hex colors, and convert JSON into an editable Lua table. |
 | Resource assets | Browse files, preview supported media and GTA textures, and inspect asset references and manifest issues. |
-| Audio editor | Search a GTA audio dictionary, copy an entry under a new name, or add a DAT54 wave reference. |
+| Audio editor | Search a GTA audio dictionary and author DAT54 sound sets, event mappings and wave references. Copy Lua for the event you created. |
 | AWC wave banks | Preview a sound effect, add or replace a stream from a WAV, and select a bank stream from DAT54. |
 | Particle dictionaries | Inspect YPT effects, emitters and texture references. Copy Lua for the selected effect. |
 | Navigation and road paths | Inspect YNV polygons and YND nodes, follow links and overlay nearby path files on a YMAP. |
@@ -437,8 +437,14 @@ Search by name, hash or record type. Select a record and choose **Add from
 selection** to copy its fields and references under a new name or hexadecimal
 hash. In DAT54, **Add simple sound** creates a record for a stream in an existing
 wave container. Enter the container path, stream name or hash, and wave slot.
-The audio samples live in the AWC wave pack. Scripts that play a sound through a
-sound set still need the corresponding event mapping.
+The audio samples live in the AWC wave pack.
+
+To play a wave by name from Lua, select a Simple Sound in a DAT54 dictionary
+and choose **Create Playable Sound**. You can also start the command from the
+Command Palette and choose a stream from a saved AWC. Enter the sound-set name
+and event name. The editor adds the mapping to the set and creates the required
+records in one undoable edit. Review the resource's mount declarations, save the
+dictionary, and copy the generated `PlaySoundFromEntity` example.
 
 Use the usual Save, Save As, Undo and Redo commands. The binary index stores
 hashes. Configured asset name lists can supply display names after reopening.

@@ -1,19 +1,26 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { EditorDefinitionRequests } from './editorDefinitionRequests';
 import { message, readBounded, record, watchFile } from './assetFiles';
 import { loadNameLists } from './assetNames';
 import { isSameAssetFile, writeBinaryAsset } from './binaryFileWrite';
 import { getAudioHtml } from './audioHtml';
 import { waveMessage } from './audioPlayerHtml';
-import { appendAudioRelEntry, appendSimpleSound, audioHash, MAX_AUDIO_REL_BYTES, readAudioRel, type AudioRel } from './audioRel';
+import { appendAudioRelEntry, appendSimpleSound, appendSoundSetMapping, audioHash, createPlayableSoundRel, MAX_AUDIO_REL_BYTES, readAudioRel, type AudioRel, type SoundSetTarget } from './audioRel';
 import { audioTypeName } from './audioTypeNames';
 import { awcWave } from './awcFormat';
-import { pickWaveReference, resolveWaveReference } from './awcReferences';
+import { containerMatches, pickWaveReference, resolveWaveReference, type WaveBankLocation } from './awcReferences';
+import { nativeNameProblem, playableLua, promptPlayableSound, type NewSimpleSound, type PlayableExample } from './soundAuthoring';
 
-type Addition = { name: string; source: number; offset?: number } | { name: string; container: string; wave: string; slot: number };
+type Mapping = { name: string; set: SoundSetTarget; event: string; sound: string | NewSimpleSound; example: PlayableExample };
+type Addition = { name: string; source: number; offset?: number } | NewSimpleSound | Mapping;
 interface Revision { previous?: Revision; addition: Addition }
 
 function append(bytes: Buffer, addition: Addition): Buffer {
+    if ('set' in addition) {
+        return typeof addition.sound === 'string' ? appendSoundSetMapping(bytes, addition.set, addition.event, addition.sound)
+            : createPlayableSoundRel(bytes, addition.set, addition.event, addition.sound);
+    }
     return 'source' in addition ? appendAudioRelEntry(bytes, addition.source, addition.name, addition.offset)
         : appendSimpleSound(bytes, addition.name, addition.container, addition.wave, addition.slot);
 }
@@ -89,10 +96,25 @@ export class AudioDocument implements vscode.CustomDocument {
         if (!this.data) { return { type: 'error' as const, message: this.error ?? 'Audio dictionary unavailable.' }; }
         const { family, readOnly } = this.data;
         const addedNames = new Map<number, string>();
-        for (let item = this.tip; item; item = item.previous) { addedNames.set(audioHash(item.addition.name), item.addition.name); }
+        const mappings = new Map<number, Map<number, Mapping>>();
+        for (let item = this.tip; item; item = item.previous) {
+            const addition = item.addition, hash = audioHash(addition.name);
+            if (!addedNames.has(hash)) { addedNames.set(hash, addition.name); }
+            if ('set' in addition) {
+                if (typeof addition.sound !== 'string') { addedNames.set(audioHash(addition.sound.name), addition.sound.name); }
+                const events = mappings.get(hash) ?? new Map<number, Mapping>();
+                events.set(audioHash(addition.event), addition);
+                mappings.set(hash, events);
+            }
+        }
         const entries = this.data.entries.map(entry => ({
             hash: entry.hash, offset: entry.offset, name: addedNames.get(entry.hash) ?? entry.name ?? this.names.get(entry.hash),
             type: entry.type, typeName: audioTypeName(family, entry.type), size: entry.length, simpleSound: entry.simpleSound,
+            soundSet: entry.soundSet && { events: entry.soundSet.events.map(event => {
+                const mapping = mappings.get(entry.hash)?.get(event.eventHash);
+                return { ...event, eventName: mapping?.event ?? this.names.get(event.eventHash),
+                    soundName: addedNames.get(event.soundHash) ?? this.names.get(event.soundHash), example: mapping?.example };
+            }) },
         }));
         return { type: 'state' as const, revision: this.revision, title: path.posix.basename(this.uri.path), family, entries, readOnly, canAddSound: family === 54 && !readOnly };
     }
@@ -103,8 +125,37 @@ export class AudioDocument implements vscode.CustomDocument {
         } catch (error) { return message(error); }
         return undefined;
     }
-    async pickWave(current: () => boolean) {
-        return pickWaveReference(this.uri, this.names, this.data?.entries ?? [], current);
+    async pickWave(current: () => boolean, includeUnmounted = false) {
+        return pickWaveReference(this.uri, this.names, this.data?.entries ?? [], current, includeUnmounted);
+    }
+    soundsForWave(bank: WaveBankLocation, wave: string) {
+        const hash = audioHash(wave);
+        return this.data?.entries.filter(({ simpleSound }) => simpleSound?.wave === hash && containerMatches(bank, simpleSound.container)) ?? [];
+    }
+    private setTarget(name: string, event?: string): SoundSetTarget {
+        const problem = nativeNameProblem(name) ?? (event !== undefined ? nativeNameProblem(event) : undefined);
+        if (problem) { throw new Error(problem); }
+        const hash = audioHash(name);
+        const matches = this.data?.entries.filter(entry => entry.hash === hash) ?? [];
+        if (!matches.length) { return { create: name }; }
+        if (matches.length > 1) { throw new Error('Multiple dictionary entries have this sound-set hash. Choose a unique set name.'); }
+        const entry = matches[0];
+        if (!entry.soundSet) { throw new Error('This name belongs to an entry that cannot be edited as a SoundSet.'); }
+        const eventHash = event !== undefined ? audioHash(event) : undefined;
+        if (eventHash !== undefined && entry.soundSet.events.some(item => item.eventHash === eventHash)) {
+            throw new Error('An event with that name or hash already exists in this sound set.');
+        }
+        return { hash, offset: entry.offset, length: entry.length };
+    }
+    setNameProblem(name: string, event?: string): string | undefined {
+        try { this.setTarget(name, event); } catch (error) { return message(error); }
+        return undefined;
+    }
+    createPlayable(name: string, event: string, sound: string | NewSimpleSound, notes: string[], containerName: string | undefined): void {
+        name = name.trim();
+        event = event.trim();
+        const set = this.setTarget(name, event);
+        this.apply({ name, set, event, sound, example: { code: playableLua(name, event, containerName), notes } });
     }
     soundReference(hash: unknown, offset: unknown) {
         return this.data?.entries.find(entry => entry.hash === hash && entry.offset === offset)?.simpleSound;
@@ -125,7 +176,7 @@ export class AudioDocument implements vscode.CustomDocument {
             set(append(this.contents(), addition), after);
         };
         redo();
-        this.edits.fire({ document: this, label: `Add ${addition.name}`, redo, undo: () => {
+        this.edits.fire({ document: this, label: 'set' in addition ? `Create playable sound ${addition.event}` : `Add ${addition.name}`, redo, undo: () => {
             if (!this.base || this.tip !== after) { throw new Error('The audio dictionary has changed since this edit.'); }
             const additions: Addition[] = [];
             for (let item = before; item; item = item.previous) { additions.push(item.addition); }
@@ -179,17 +230,63 @@ function identifierProblem(value: string): string | undefined {
     return undefined;
 }
 
+type EditorRequest = { type: 'createPlayable' } | { type: 'reveal'; setHash: number; eventHash: number };
+const requests = new EditorDefinitionRequests<EditorRequest>('qbxLua.audioEditor');
+
+export async function openAudioDefinition(uri: vscode.Uri, setHash: number, eventHash: number): Promise<void> {
+    if (![setHash, eventHash].every(hash => Number.isInteger(hash) && hash >= 0 && hash <= 0xffffffff)) { throw new Error('Expected 32-bit sound-set and event hashes.'); }
+    await requests.open(uri, { type: 'reveal', setHash, eventHash });
+}
+
+export async function createPlayableSound(uri?: vscode.Uri): Promise<void> {
+    const active = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    const target = uri ?? (active instanceof vscode.TabInputCustom && active.viewType === 'qbxLua.audioEditor' ? active.uri
+        : (await vscode.window.showOpenDialog({ title: 'Choose a DAT54 sound dictionary', filters: { 'Audio dictionary': ['rel', 'dat'] },
+            canSelectFiles: true, canSelectFolders: false, canSelectMany: false }))?.[0]);
+    if (target) { await requests.open(target, { type: 'createPlayable' }); }
+}
+
 export function showAudioEditor(document: AudioDocument, panel: vscode.WebviewPanel): void {
     panel.webview.options = { enableScripts: true, enableCommandUris: false, localResourceRoots: [] };
-    const show = () => { void panel.webview.postMessage(document.view()); };
-    let prompting = false, disposed = false, lookup = 0;
+    let prompting = false, disposed = false, ready = false, lookup = 0;
+    const show = async (request?: EditorRequest, id?: number) => {
+        if (!ready || disposed) { return; }
+        await panel.webview.postMessage({ ...document.view(), request, id });
+    };
+    const selection = requests.attach(document.uri, panel, (request, id) => { void show(request, id); });
     let lookingUp = false;
     const handle = async (value: unknown) => {
         if (!record(value)) { return; }
-        if (value.type === 'ready') { show(); return; }
+        if (value.type === 'ready') { ready = true; await show(); selection.ready(); return; }
+        if (value.type === 'requestShown') {
+            selection.shown(value.id, value.failed ? new Error('The active audio editor could not display the requested sound.') : undefined);
+            return;
+        }
         if (value.type === 'cancelReference') { lookup++; return; }
         if (disposed) { return; }
         const current = () => !disposed && value.revision === document.revision;
+        if (value.type === 'copyLua' && current()) {
+            const state = document.view();
+            if (state.type !== 'state') { return; }
+            const event = state.entries.find(entry => entry.hash === value.hash && entry.offset === value.offset)
+                ?.soundSet?.events.find(item => item.eventHash === value.eventHash);
+            if (event?.example) {
+                try { await vscode.env.clipboard.writeText(event.example.code); void vscode.window.showInformationMessage('Copied the Lua playback example.'); }
+                catch (error) { void vscode.window.showErrorMessage(message(error)); }
+            }
+            return;
+        }
+        if (value.type === 'createPlayable' && current() && !prompting) {
+            prompting = true;
+            try {
+                const state = document.view();
+                if (state.type !== 'state' || !state.canAddSound) { throw new Error('Choose a writable DAT54 sound dictionary to create a playable sound.'); }
+                const definition = await promptPlayableSound(document, value.hash, value.offset, current);
+                if (definition && !disposed) { await panel.webview.postMessage({ ...document.view(), request: { type: 'reveal', ...definition } }); }
+            } catch (error) { void vscode.window.showErrorMessage(message(error)); }
+            finally { prompting = false; }
+            return;
+        }
         if (value.type === 'playReference' || value.type === 'openReference') {
             const sound = document.soundReference(value.hash, value.offset);
             const finish = () => { if (!disposed) { void panel.webview.postMessage({ type: 'referenceDone', request: value.request }); } };
@@ -241,7 +338,7 @@ export function showAudioEditor(document: AudioDocument, panel: vscode.WebviewPa
         } catch (error) { void vscode.window.showErrorMessage(message(error)); }
         finally { prompting = false; }
     };
-    const updates = document.onDidChange(show), messages = panel.webview.onDidReceiveMessage(handle);
-    panel.onDidDispose(() => { disposed = true; updates.dispose(); messages.dispose(); });
+    const listeners = [document.onDidChange(() => show()), panel.webview.onDidReceiveMessage(handle)];
+    panel.onDidDispose(() => { disposed = true; listeners.forEach(item => item.dispose()); });
     panel.webview.html = getAudioHtml();
 }

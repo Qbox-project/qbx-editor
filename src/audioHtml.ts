@@ -25,7 +25,9 @@ table.data tbody tr:has(input:checked) { background:var(--vscode-list-activeSele
 .entry-hash { font:0.95em var(--vscode-editor-font-family,monospace); }
 .entry-name + .entry-hash { opacity:.78; font-size:.86em; }
 .pagination { justify-content:flex-end; }
-#sound-details { border-top:1px solid var(--vscode-panel-border,#383838); padding:8px 16px; margin:0; max-height:30vh; overflow:auto; }
+#sound-details,#set-details { border-top:1px solid var(--vscode-panel-border,#383838); padding:8px 16px; margin:0; max-height:40vh; overflow:auto; }
+#set-details h2 { font-size:1em; margin:0 0 6px; }
+#set-details pre { overflow:auto; padding:8px; background:var(--vscode-textCodeBlock-background); }
 #reference-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 #player { height:32px; max-width:100%; }
 [hidden] { display:none !important; }
@@ -37,6 +39,7 @@ table.data tbody tr:has(input:checked) { background:var(--vscode-list-activeSele
 <div class="controls">
 <input id="search" type="search" maxlength="256" placeholder="Find by name, hash or record type" aria-label="Find audio entries" disabled>
 <div class="viewer-actions">
+<button id="playable" class="primary" title="Map a SimpleSound or saved wave stream to an event callable from Lua" hidden>Create playable sound…</button>
 <button id="clone" class="primary" title="Copy the selected entry under a new name or hash" disabled>Add from selection…</button>
 <button id="sound" hidden>Add simple sound…</button>
 <button id="pick-sound" hidden>Add from wave bank…</button>
@@ -60,6 +63,16 @@ table.data tbody tr:has(input:checked) { background:var(--vscode-list-activeSele
 <dt>AWC stream ID (29-bit)</dt><dd id="awc-id" class="entry-hash"></dd>
 <dt>Wave slot</dt><dd id="slot"></dd>
 </dl>
+<section id="set-details" aria-label="Selected SoundSet" hidden>
+<h2 id="set-title">Sound set</h2>
+<div class="viewer-actions"><button id="previous-event" aria-label="Previous sound event">Previous</button><span id="event-range"></span><button id="next-event" aria-label="Next sound event">Next</button></div>
+<dl id="mapping" class="facts compact"><dt>Event</dt><dd id="event-name"></dd><dt>Sound</dt><dd id="mapped-sound"></dd></dl>
+<div id="playable-example" hidden>
+<p>Include the AWC and compiled DAT54 in the manifest’s files list, save the dictionary and reload the resource before playing this event.</p>
+<ul id="mount-notes"></ul>
+<button id="copy-lua">Copy Lua example</button>
+<pre id="lua-example"></pre></div>
+</section>
 <footer id="status" class="status-bar" role="status">Loading audio entries…</footer>
 </main>
 <script nonce="${nonce}">
@@ -71,6 +84,7 @@ const pageSize = 100;
 const restored = vscode.getState() || {};
 let page = Number.isSafeInteger(restored.page) ? restored.page : 0;
 let selectedEntry;
+let eventHash = restored.eventHash;
 let state;
 let matches = [];
 search.value = typeof restored.query === 'string' ? restored.query : '';
@@ -79,6 +93,29 @@ let resolving;
 
 function hashLabel(value) {
     return '0x' + (value >>> 0).toString(16).toUpperCase().padStart(8, '0');
+}
+function namedHash(name, hash) {
+    return name && name.toUpperCase() !== hashLabel(hash).toUpperCase() ? name + ' (' + hashLabel(hash) + ')' : hashLabel(hash);
+}
+function showEvent(entry) {
+    const events = entry?.soundSet?.events;
+    el('set-details').hidden = !events;
+    if (!events) { eventHash = undefined; return; }
+    const index = Math.max(0, events.findIndex(item => item.eventHash === eventHash));
+    const event = events[index];
+    eventHash = event?.eventHash;
+    el('set-title').textContent = 'Sound set ' + namedHash(entry.name, entry.hash);
+    el('previous-event').disabled = index === 0;
+    el('next-event').disabled = index + 1 >= events.length;
+    el('event-range').textContent = event ? 'Event ' + (index + 1) + ' of ' + events.length : 'Empty sound set';
+    el('mapping').hidden = !event;
+    el('event-name').textContent = event ? namedHash(event.eventName, event.eventHash) : '';
+    el('mapped-sound').textContent = event ? namedHash(event.soundName, event.soundHash) : '';
+    el('playable-example').hidden = !event?.example;
+    el('lua-example').textContent = event?.example?.code || '';
+    el('mount-notes').replaceChildren(...(event?.example?.notes || []).map(note => {
+        const li = document.createElement('li'); li.textContent = note; return li;
+    }));
 }
 function selectEntry(entry) {
     if (selectedEntry !== entry) {
@@ -96,8 +133,9 @@ function selectEntry(entry) {
     el('wave').textContent = sound ? 'Play ' + hashLabel(sound.wave) : '';
     el('awc-id').textContent = sound ? hashLabel(sound.wave & 0x1fffffff) : '';
     el('slot').textContent = sound ? String(sound.slot) : '';
+    showEvent(entry);
     vscode.setState({ query: search.value, selected: entry?.hash ?? null,
-        offset: entry?.offset, page });
+        offset: entry?.offset, page, eventHash });
 }
 function entryRow(entry) {
     const row = document.createElement('tr');
@@ -173,6 +211,26 @@ el('sound').addEventListener('click', () => {
 el('pick-sound').addEventListener('click', () => {
     if (state?.canAddSound) vscode.postMessage({ type: 'pickSound', revision: state.revision });
 });
+function createPlayable() {
+    if (!state?.canAddSound) {
+        el('status').textContent = 'Choose a writable DAT54 sound dictionary to create a playable sound.';
+        return;
+    }
+    vscode.postMessage({ type: 'createPlayable', revision: state.revision, hash: selectedEntry?.hash, offset: selectedEntry?.offset });
+}
+el('playable').addEventListener('click', createPlayable);
+function moveEvent(step) {
+    const events = selectedEntry?.soundSet?.events || [];
+    const next = events[events.findIndex(event => event.eventHash === eventHash) + step];
+    if (next) { eventHash = next.eventHash; selectEntry(selectedEntry); }
+}
+el('previous-event').addEventListener('click', () => moveEvent(-1));
+el('next-event').addEventListener('click', () => moveEvent(1));
+el('copy-lua').addEventListener('click', () => {
+    if (selectedEntry && state && eventHash !== undefined) {
+        vscode.postMessage({ type: 'copyLua', revision: state.revision, hash: selectedEntry.hash, offset: selectedEntry.offset, eventHash });
+    }
+});
 function referenceAction(type) {
     if (!selectedEntry?.simpleSound || !state || resolving !== undefined) return;
     clearPlayer();
@@ -195,6 +253,17 @@ window.addEventListener('message', ({ data }) => {
     selectedEntry = undefined;
     if (state && saved?.selected != null) {
         selectedEntry = state.entries.find(entry => entry.hash === saved.selected && entry.offset === saved.offset);
+        eventHash = saved.eventHash;
+    }
+    const reveal = data.request?.type === 'reveal' ? data.request : undefined;
+    let found = false;
+    if (state && reveal) {
+        const index = state.entries.findIndex(entry => entry.hash === reveal.setHash &&
+            entry.soundSet?.events.some(event => event.eventHash === reveal.eventHash));
+        if (index >= 0) {
+            found = true; search.value = ''; page = Math.floor(index / pageSize);
+            selectedEntry = state.entries[index]; eventHash = reveal.eventHash;
+        }
     }
     document.title = state?.title ?? 'Audio entries';
     el('file').textContent = document.title;
@@ -205,9 +274,19 @@ window.addEventListener('message', ({ data }) => {
     el('error').hidden = !!state;
     el('sound').hidden = !state?.canAddSound;
     el('pick-sound').hidden = !state?.canAddSound;
+    el('playable').hidden = !state?.canAddSound;
     el('sound').disabled = !state?.canAddSound || !!state.readOnly;
     search.disabled = !state;
     filter();
+    if (found) {
+        rows.querySelector('input:checked')?.scrollIntoView({ block: 'nearest' });
+        el('set-details').scrollTop = 0;
+    } else if (reveal) {
+        el('status').textContent = 'The requested sound-set event is absent from the open dictionary.';
+    }
+    if (data.request?.type === 'createPlayable') createPlayable();
+    if (Number.isSafeInteger(data.id)) vscode.postMessage({ type: 'requestShown', id: data.id,
+        failed: reveal ? !found : !state?.canAddSound });
 });
 vscode.postMessage({ type: 'ready' });
 </script></body></html>`;
