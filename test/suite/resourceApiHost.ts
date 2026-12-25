@@ -8,6 +8,7 @@ import { showResourceApiChanges } from '../../src/resourceApiCheck';
 import { readResourceApiHead } from '../../src/resourceApiGit';
 import { RESOURCE_LUA_LIMITS } from '../../src/resourceLuaSources';
 import { ResourceIndex } from '../../src/resources';
+import { openedTabs } from './openedTabs';
 
 const exec = promisify(execFile);
 
@@ -30,6 +31,7 @@ async function exerciseReport(panel: vscode.WebviewPanel, consumer: vscode.Uri, 
     const clicked = nextSignal(panel, 'clicked');
     panel.webview.html = html.replace('</body>', `<script nonce="${nonce}">
 let step = 'definitions';
+const pages = {definitions:['definitions',0],review:['review',0],affected:['affected',0],next:['affected',1],click:['affected',0]};
 function check(value, msg) { if (!value) throw new Error(msg); }
 function signal(result, error) { bridge.postMessage({type:'testResult',result,error}); }
 function group(name) { el('group').value = name; el('group').dispatchEvent(new Event('change')); }
@@ -39,6 +41,8 @@ window.addEventListener('message', ({data}) => {
         if (data.type === 'testReload') { step = 'reloaded'; el('reload').click(); return; }
         if (data.type === 'loading') return;
         check(data.type === 'report', data.summary);
+        // The first report can arrive twice: once when published, once in answer to 'ready'.
+        if (pages[step] && (data.group !== pages[step][0] || data.number !== pages[step][1])) return;
         if (step === 'definitions') {
             check(data.counts.definitions === 4 && data.counts.affected === 43 && data.counts.review === 1, 'Initial counts ' + JSON.stringify(data.counts));
             check(data.summary.includes('HEAD ') && data.summary.includes('3 indexed'), 'Wrong revision or workspace ' + data.summary);
@@ -158,10 +162,9 @@ export async function runResourceApiHostTests(): Promise<void> {
         assert.equal(await git(repo, 'rev-parse', 'HEAD'), baseline.head);
 
         await vscode.commands.executeCommand('qbxLua.checkResourceApiChanges', vscode.Uri.file(eventFile));
-        const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
-            tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('qbxLua.resourceApiChanges'));
-        assert.ok(tabs.some(tab => tab.label.includes('api_core')), 'command resolves an explicit Lua URI to its producer');
-        await vscode.window.tabGroups.close(tabs);
+        await vscode.window.tabGroups.close(await openedTabs('command resolves an explicit Lua URI to its producer', tab =>
+            tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('qbxLua.resourceApiChanges')
+            && tab.label.includes('api_core')));
 
         await fs.unlink(ignoreFilters);
         const oversize = path.join(producer, 'scripts', 'oversize.lua');

@@ -6,6 +6,7 @@ import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import * as vscode from 'vscode';
 import { MapEditor } from '../../src/mapEditor';
 import { openPathEditor } from '../../src/pathEditor';
+import { openedTabs } from './openedTabs';
 import { yndFixture } from './yndFormat';
 
 /** Place the fixture's first node in the adjoining area, preserving its link back to the original junction. */
@@ -71,8 +72,8 @@ export async function runPathHostTests(): Promise<void> {
             '<entities><Item type="CEntityDef"><archetypeName>custom_junction</archetypeName><position x="0" y="0" z="1"/></Item></entities></CMapData>');
         for (const uri of [nav, road]) {
             await vscode.commands.executeCommand('vscode.open', uri);
-            assert.ok(vscode.window.tabGroups.all.flatMap(group => group.tabs).some(({ input }) =>
-                input instanceof vscode.TabInputCustom && input.uri.toString() === uri.toString() && input.viewType === 'qbxLua.pathViewer'));
+            await openedTabs('path viewer', ({ input }) =>
+                input instanceof vscode.TabInputCustom && input.uri.toString() === uri.toString() && input.viewType === 'qbxLua.pathViewer');
         }
         const navPanel = vscode.window.createWebviewPanel('qbxLua.pathTest.nav', 'Navigation viewer test', vscode.ViewColumn.One);
         try {

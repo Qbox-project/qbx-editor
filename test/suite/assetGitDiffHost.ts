@@ -9,6 +9,7 @@ import { MAX_ASSET_DIFF_BYTES } from '../../src/assetDiffFormat';
 import { showGitAssetComparison } from '../../src/assetGitDiff';
 import { readGitAssetFiles } from '../../src/assetGitFiles';
 import { writeGxt2 } from '../../src/gxt2Format';
+import { openedTabs } from './openedTabs';
 
 const exec = promisify(execFile);
 
@@ -75,8 +76,8 @@ export async function runAssetGitDiffHostTests(): Promise<void> {
         ['--literal-pathspecs', '-C', directory, '-c', 'user.name=Qbox Test', '-c', 'user.email=test@example.invalid',
             '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=' + path.join(root, 'empty-hooks'), ...args],
         { windowsHide: true, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(root, 'empty-config') } })).stdout.trim();
-    const tabs = () => vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
-        tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('qbxLua.assetGitDiff'));
+    const comparison = (tab: vscode.Tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith('qbxLua.assetGitDiff');
+    const opened = (what: string) => openedTabs(what, tab => comparison(tab) && tab.label.includes(name));
     const command = 'qbxLua.compareAssetWithHead';
     try {
         await fs.mkdir(dir, { recursive: true });
@@ -119,11 +120,9 @@ export async function runAssetGitDiffHostTests(): Promise<void> {
         });
         await vscode.commands.executeCommand('vscode.open', uri);
         await vscode.commands.executeCommand(command);
-        assert.ok(tabs().some(tab => tab.label.includes(name)), 'palette uses the active custom editor');
-        await vscode.window.tabGroups.close(tabs());
+        await vscode.window.tabGroups.close(await opened('palette uses the active custom editor'));
         await vscode.commands.executeCommand(command, uri);
-        assert.ok(tabs().some(tab => tab.label.includes(name)), 'Explorer file argument');
-        await vscode.window.tabGroups.close(tabs());
+        await vscode.window.tabGroups.close(await opened('Explorer file argument'));
 
         const panel = vscode.window.createWebviewPanel('qbxLua.assetGitDiffTest', 'Git asset comparison test', vscode.ViewColumn.One);
         try {
@@ -133,13 +132,13 @@ export async function runAssetGitDiffHostTests(): Promise<void> {
             relativePath: 'translations/' + name, head, status: 'Deleted', before: original, after: undefined,
         });
         await vscode.commands.executeCommand(command, { resourceUri: uri });
-        assert.ok(tabs().some(tab => tab.label.includes(name)), 'SCM resource argument with a deleted parent directory');
+        await opened('SCM resource argument with a deleted parent directory');
         assert.deepEqual(await fs.readFile(indexPath), index, 'comparison leaves the Git index intact');
         assert.equal(await git(repo, 'rev-parse', 'HEAD'), head);
     } finally {
-        const opened = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
-            tabs().includes(tab) || tab.input instanceof vscode.TabInputCustom && tab.input.uri.toString() === uri.toString());
-        if (opened.length) { await vscode.window.tabGroups.close(opened); }
+        const leftovers = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+            comparison(tab) || tab.input instanceof vscode.TabInputCustom && tab.input.uri.toString() === uri.toString());
+        if (leftovers.length) { await vscode.window.tabGroups.close(leftovers); }
         await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
 }
