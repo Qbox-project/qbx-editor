@@ -78,7 +78,8 @@ class FolderChecker implements vscode.Disposable {
     constructor(readonly folder: vscode.WorkspaceFolder, private readonly index: ResourceIndex,
         private readonly diagnostics: vscode.DiagnosticCollection) {
         const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, filePattern));
-        this.subscriptions.push(watcher, watcher.onDidChange(uri => this.fileChanged(uri)),
+        // A quick delete and recreate arrives as one change, after a scan may have missed the file.
+        this.subscriptions.push(watcher, watcher.onDidChange(uri => this.fileChanged(uri, !this.inventory?.files.has(uri.toString()))),
             watcher.onDidCreate(uri => this.fileChanged(uri, true)), watcher.onDidDelete(uri => this.fileChanged(uri, true)));
     }
 
