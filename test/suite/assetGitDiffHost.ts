@@ -26,10 +26,12 @@ async function exerciseView(panel: vscode.WebviewPanel, uri: vscode.Uri, removeW
         });
     });
     panel.webview.html = html.replace('</body>', `<script nonce="${nonce}">
-let reloaded = false;
+let reloaded = false, reloading = false;
 const check = (condition, msg) => { if (!condition) throw new Error(msg); };
 window.addEventListener('message', event => {
-    if (event.data.type === 'loading') return;
+    if (event.data.type === 'loading') { reloading = reloaded; return; }
+    // The first comparison can arrive twice: once when published, once in answer to 'ready'.
+    if (reloaded && !reloading) return;
     try {
         check(event.data.type === 'diff', el('summary').textContent);
         if (reloaded) {
