@@ -19,6 +19,7 @@ import { runAssetDefinitionHostTests } from './assetDefinitionHost';
 import { runAssetDefinitionIndexTests } from './assetDefinitionIndex';
 import { runAssetGitDiffHostTests } from './assetGitDiffHost';
 import { runAssetEditionHostTests } from './assetEditionHost';
+import { runProfilerHostTests } from './profilerHost';
 import { runGxt2HostTests } from './gxt2Host';
 import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
@@ -71,6 +72,7 @@ const tests: Test[] = [
     ['resource wizard templates, creation and cancellation', runResourceWizardTests],
     ['resource details snapshots, navigation and editor integration', runResourceDetailsTests],
     ['runtime logs and workspace health editor integration', runRuntimeToolsTests],
+    ['Development tools: FiveM profiler capture and comparison', runProfilerHostTests],
     ['NUI presets, resource lifecycle and real editor preview', runNuiToolsTests],
     ['Lua utility calculations, conversion and editor insertion', runLuaUtilitiesTests],
     ['Structured assistant tools and editor API', () => runAssistantToolsTests({ packaged: false })],

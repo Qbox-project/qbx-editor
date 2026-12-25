@@ -46,6 +46,7 @@ The language server is included. You can work on a single resource or an entire
 | NUI preview | Preview a local built UI, send JSON messages, mock callback responses and open Lua handlers. |
 | Resource control | Restart the resource of the file you are editing with one shortcut; start, stop, ensure and refresh from menus. |
 | Runtime log viewer | Follow a server log with errors and warnings coloured, filter recent output and open Lua stack traces in the editor, also from the terminal. |
+| FiveM profiler | Open a saved client or server profile, inspect the scopes in a slow frame and compare resource time across two captures. |
 | Workspace health | Check language-server availability, duplicate resource names and unresolved indexed dependencies. |
 | Resource data checks | Find vehicle and weapon metadata that does not match what a resource streams, data files clients never receive, assets two resources stream under one name or that are too large, and mod kit or siren IDs in conflict. |
 | Locale matrix | See which translations each language of a resource is missing. |
@@ -247,6 +248,18 @@ does not modify the log file. Closing the tab stops following the file and drops
 its history. Only the path of the followed file is remembered, for the
 workspace; log contents are never stored.
 This feature reads a selected file and does not connect to txAdmin or stream RCON.
+
+## Inspect a FiveM profiler capture
+
+Record a workload in the FiveM client or FXServer console with `profiler record 500`.
+When recording finishes, export it with `profiler saveJSON baseline.json`. Open the
+file with **FiveM: Open Profiler Capture** and select a frame to inspect the timed
+scopes. Where FiveM recorded a Lua function location, select it to open the
+corresponding workspace file and line.
+
+Use **Compare capture** to load a recording of the same workload after a change.
+The comparison shows the change in milliseconds per complete frame for each
+resource, so captures can have different lengths. [FiveM profiler guide](https://docs.fivem.net/docs/scripting-manual/debugging/using-profiler/)
 
 ## Check workspace health
 

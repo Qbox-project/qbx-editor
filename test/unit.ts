@@ -7,6 +7,7 @@ import { runAudioRelTests } from './suite/audioRel';
 import { runSoundSetFormatTests } from './suite/soundSetFormat';
 import { runAssetDiffFormatTests } from './suite/assetDiffFormat';
 import { runAssetEditionTests } from './suite/assetEdition';
+import { runProfilerCaptureTests } from './suite/profilerCapture';
 import { runAwcFormatTests } from './suite/awcFormat';
 import { runAwcWriteTests } from './suite/awcWrite';
 import { runGxt2FormatTests } from './suite/gxt2Format';
@@ -42,6 +43,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['Lua utility calculations and conversion', runLuaUtilitiesCoreTests],
     ['Asset formats, texture decoding and bounded inventory', runAssetTests],
     ['Edition-specific streamed assets and vehicle texture checks', async () => runAssetEditionTests()],
+    ['FiveM profiler capture frames, timings and comparisons', async () => runProfilerCaptureTests()],
     ['Audio dictionaries, wave references and record additions', async () => runAudioRelTests()],
     ['DAT54 sound sets and event mappings', async () => runSoundSetFormatTests()],
     ['Semantic binary asset diffs', async () => runAssetDiffFormatTests()],

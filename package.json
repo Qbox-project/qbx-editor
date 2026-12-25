@@ -337,6 +337,12 @@
         "icon": "$(browser)"
       },
       {
+        "command": "qbxLua.openProfilerCapture",
+        "title": "%command.openProfilerCapture.title%",
+        "category": "FiveM",
+        "icon": "$(graph-line)"
+      },
+      {
         "command": "qbxLua.openRuntimeLog",
         "title": "%command.openRuntimeLog.title%",
         "category": "FiveM"
@@ -548,6 +554,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "command": "qbxLua.openProfilerCapture",
+          "when": "resourceScheme == file && resourceExtname == .json",
+          "group": "navigation@58"
+        },
         {
           "command": "qbxLua.createPlayableSound",
           "when": "resourceScheme == file && resourceFilename =~ /\\.dat(54\\.rel)?$/i",

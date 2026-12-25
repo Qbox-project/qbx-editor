@@ -343,6 +343,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
         vscode.commands.registerCommand('qbxLua.resources.details', async (uri?: unknown) => (await detailsController())?.show(await resourceTarget(uri))),
         vscode.commands.registerCommand('qbxLua.showStatus', showStatus),
         vscode.commands.registerCommand('qbxLua.openRuntimeLog', async (uri?: unknown) => (await logController())?.show(uri)),
+        vscode.commands.registerCommand('qbxLua.openProfilerCapture', async (uri?: unknown) =>
+            (await import('./profilerEditor.js')).openProfilerCapture(uri instanceof vscode.Uri ? uri : undefined, resourceControls.resourceIndex)),
         vscode.commands.registerCommand('qbxLua.workspaceHealth', async () => (await healthController())?.show()),
         vscode.commands.registerCommand('qbxLua.showOutput', () => output.show()),
         vscode.commands.registerCommand('qbxLua.openNuiPreview', async (uri?: unknown) => (await nuiController())?.show(await resourceTarget(uri))),
