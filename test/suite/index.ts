@@ -23,6 +23,7 @@ import { runProfilerHostTests } from './profilerHost';
 import { runSoundTraceHostTests } from './soundTraceHost';
 import { runNuiScenarioHostTests } from './nuiScenarioHost';
 import { runSqlQueryHostTests } from './sqlQueryHost';
+import { runConvarHostTests } from './convarHost';
 import { runResourceApiHostTests } from './resourceApiHost';
 import { runPlacementCaptureHostTests } from './placementCaptureHost';
 import { runStateBagHostTests } from './stateBagHost';
@@ -81,6 +82,7 @@ const tests: Test[] = [
     ['runtime logs and workspace health editor integration', runRuntimeToolsTests],
     ['Development tools: FiveM profiler capture and comparison', runProfilerHostTests],
     ['FiveM developer tools: check SQL queries against workspace schemas', runSqlQueryHostTests],
+    ['FiveM developer tools: explore convar assignments and Lua reads', runConvarHostTests],
     ['FiveM workspace tools: compare resource APIs and open affected calls', runResourceApiHostTests],
     ['FiveM workspace tools: preview and insert in-game placements', runPlacementCaptureHostTests],
     ['FiveM workspace tools: navigate state bag readers and writers', runStateBagHostTests],

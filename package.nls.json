@@ -20,6 +20,7 @@
   "command.openRuntimeLog.title": "Open Runtime Log",
   "command.openProfilerCapture.title": "Open Profiler Capture",
   "command.checkSqlQueries.title": "Check SQL Queries",
+  "command.openConvarExplorer.title": "Open Convar Explorer",
   "command.checkResourceApiChanges.title": "Check Resource API Changes",
   "command.openPlacementCapture.title": "Open Placement Capture",
   "command.installPlacementCompanion.title": "Install Placement Companion",

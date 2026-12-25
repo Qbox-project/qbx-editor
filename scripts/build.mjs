@@ -3,7 +3,7 @@ import { copyFile, readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer', 'sqlQueryEditor', 'assetCiSetup'];
+const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer', 'sqlQueryEditor', 'convarExplorer', 'assetCiSetup'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',

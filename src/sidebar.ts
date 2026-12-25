@@ -31,6 +31,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
         { label: 'Open Runtime Log', command: 'qbxLua.openRuntimeLog', icon: 'output', detail: 'Follow a server log with links to Lua source.' },
         { label: 'Open Profiler Capture', command: 'qbxLua.openProfilerCapture', icon: 'graph-line', detail: 'Inspect slow frames and compare resource time across FiveM profiler captures.' },
         { label: 'Open Placement Capture', command: 'qbxLua.openPlacementCapture', icon: 'location', detail: 'Review a position or polygon captured in game and insert its coordinates into Lua.' },
+        { label: 'Open Convar Explorer', command: 'qbxLua.openConvarExplorer', icon: 'settings-gear', detail: 'Follow convar assignments and Lua reads through server.cfg and its includes.' },
         { label: 'Open State Bag Explorer', command: 'qbxLua.openStateBagExplorer', icon: 'list-tree', detail: 'Find state bag readers, writers and change handlers across resources.' },
         { label: 'Configure Resource Connection', command: 'qbxLua.resources.configureConnection', icon: 'plug', detail: 'Set the RCON connection used to start, stop and restart resources.', trusted: true },
         { label: 'Refresh Server Resource List', command: 'qbxLua.resources.refresh', icon: 'sync', detail: 'Make the running server find resources added since it started.', trusted: true },

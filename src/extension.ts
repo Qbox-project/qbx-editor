@@ -195,6 +195,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             (await import('./placementCapture.js')).openPlacementCapture(context.extensionUri, resourceControls.resourceIndex)),
         vscode.commands.registerCommand('qbxLua.installPlacementCompanion', async () =>
             (await import('./placementCapture.js')).installPlacementCompanion(context.extensionUri)),
+        vscode.commands.registerCommand('qbxLua.openConvarExplorer', async (uri?: unknown) =>
+            (await import('./convarExplorer.js')).openConvarExplorer(resourceControls.resourceIndex, uri instanceof vscode.Uri ? uri : undefined)),
         vscode.commands.registerCommand('qbxLua.openStateBagExplorer', async () =>
             (await import('./stateBagExplorer.js')).openStateBagExplorer(resourceControls.resourceIndex)),
         vscode.commands.registerCommand('qbxLua.setUpAssetPrChecks', async (uri?: unknown) =>

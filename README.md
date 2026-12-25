@@ -44,6 +44,7 @@ The language server is included. You can work on a single resource or an entire
 | Resource wizard | Preview and create a new resource from a plain Lua, ox_lib or Qbox starter. |
 | Resource Details | Inspect file counts, events, exports and resource dependencies in an editor tab. |
 | [SQL query checker](docs/sql-query-checker.md) | Check literal database queries against workspace schemas and migrations, and jump to a table or column definition. |
+| [Convar Explorer](docs/convar-explorer.md) | Follow a Lua convar read to its configured value, overrides and fallback. See which scripts read it on the client or server. |
 | Resource API changes | Compare saved exports and events with Git HEAD and open the Lua calls affected by a change. |
 | Placement capture | Record a heading or polygon in game, preview the coordinates and insert them into Lua. |
 | State Bag Explorer | Find which scripts read, write or handle a state key and inspect its replication settings. |

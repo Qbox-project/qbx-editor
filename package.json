@@ -366,6 +366,12 @@
         "icon": "$(database)"
       },
       {
+        "command": "qbxLua.openConvarExplorer",
+        "title": "%command.openConvarExplorer.title%",
+        "category": "FiveM",
+        "icon": "$(settings-gear)"
+      },
+      {
         "command": "qbxLua.checkResourceApiChanges",
         "title": "%command.checkResourceApiChanges.title%",
         "category": "FiveM",
@@ -575,6 +581,11 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "qbxLua.openConvarExplorer",
+          "when": "(editorLangId == lua || editorLangId == fivem-cfg) && resourceScheme == file",
+          "group": "9_fivem@7"
+        },
         {
           "command": "qbxLua.openStateBagExplorer",
           "when": "editorLangId == lua && resourceScheme == file",
