@@ -209,6 +209,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             }
         }),
         textureEdits,
+        registerBinaryEditor('qbxLua.awcEditor', async edits => (await import('./awcEditor.js')).makeAwcProvider(edits)),
+        vscode.commands.registerCommand('qbxLua.openAwcEditor', async (uri?: unknown, streamId?: unknown) => {
+            const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open Wave Bank', { 'Wave banks': ['awc'] }, /\.awc$/i);
+            if (!target) { return; }
+            if (streamId === undefined) { await vscode.commands.executeCommand('vscode.openWith', target, 'qbxLua.awcEditor'); }
+            else if (typeof streamId === 'number' && Number.isInteger(streamId) && streamId >= 0 && streamId <= 0x1fffffff) {
+                await (await import('./awcEditor.js')).openAwcStream(target, streamId);
+            } else { throw new Error('Choose a valid 29-bit AWC stream ID.'); }
+        }),
         vscode.window.registerCustomEditorProvider('qbxLua.textureViewer', {
             onDidChangeCustomDocument: textureEdits.event,
             openCustomDocument: async (uri: vscode.Uri, open: vscode.CustomDocumentOpenContext) => (await textures()).openCustomDocument(uri, open),
@@ -356,6 +365,23 @@ async function resourceTarget(uri: unknown): Promise<unknown> {
         return (await workspaceResources?.owner(uri))?.folder ?? uri;
     }
     return uri ?? activeResource()?.folder;
+}
+
+/** Register at activation but only load a binary editor and its codecs when a file opens. */
+function registerBinaryEditor(viewType: string, load: (edits: vscode.EventEmitter<vscode.CustomDocumentEditEvent<vscode.CustomDocument>>) => Promise<vscode.CustomEditorProvider>): vscode.Disposable {
+    const edits = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<vscode.CustomDocument>>();
+    let loading: Promise<vscode.CustomEditorProvider> | undefined;
+    const provider = () => loading ??= load(edits).catch(error => { loading = undefined; throw error; });
+    const registration = vscode.window.registerCustomEditorProvider(viewType, {
+        onDidChangeCustomDocument: edits.event,
+        openCustomDocument: async (uri, context, token) => (await provider()).openCustomDocument(uri, context, token),
+        resolveCustomEditor: async (document, panel, token) => (await provider()).resolveCustomEditor(document, panel, token),
+        saveCustomDocument: async (document, token) => (await provider()).saveCustomDocument(document, token),
+        saveCustomDocumentAs: async (document, target, token) => (await provider()).saveCustomDocumentAs(document, target, token),
+        revertCustomDocument: async (document, token) => (await provider()).revertCustomDocument(document, token),
+        backupCustomDocument: async (document, context, token) => (await provider()).backupCustomDocument(document, context, token),
+    } satisfies vscode.CustomEditorProvider, { supportsMultipleEditorsPerDocument: true });
+    return vscode.Disposable.from(registration, edits);
 }
 
 /** The active file when it matches `pattern`, otherwise a file the user picks. */

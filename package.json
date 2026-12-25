@@ -438,6 +438,12 @@
         "icon": "$(file-media)"
       },
       {
+        "command": "qbxLua.openAwcEditor",
+        "title": "%command.openAwcEditor.title%",
+        "category": "FiveM",
+        "icon": "$(unmute)"
+      },
+      {
         "command": "qbxLua.newTextureDictionary",
         "title": "%command.newTextureDictionary.title%",
         "category": "FiveM",
@@ -475,6 +481,11 @@
         }
       ],
       "explorer/context": [
+        {
+          "command": "qbxLua.openAwcEditor",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.(awc)$/i",
+          "group": "navigation@55"
+        },
         {
           "command": "qbxLua.resources.create",
           "when": "resourceScheme == file && explorerResourceIsFolder",
@@ -1022,6 +1033,12 @@
     ],
     "customEditors": [
       {
+        "viewType": "qbxLua.awcEditor",
+        "displayName": "%customEditor.awcEditor.displayName%",
+        "selector": [{ "filenamePattern": "*.awc" }],
+        "priority": "default"
+      },
+      {
         "viewType": "qbxLua.mapViewer",
         "displayName": "%customEditor.mapViewer.displayName%",
         "selector": [
@@ -1154,6 +1171,7 @@
             },
             "completionEvents": [
               "onCommand:qbxLua.openMapViewer",
+              "onCommand:qbxLua.openAwcEditor",
               "onCommand:qbxLua.openModelViewer",
               "onCommand:qbxLua.openAnimViewer",
               "onCommand:qbxLua.openTextureViewer"

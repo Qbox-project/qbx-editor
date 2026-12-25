@@ -2,6 +2,7 @@ import { build, context } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
+const binaryAssetEditors = ['awcEditor'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',
@@ -9,7 +10,7 @@ const options = {
     platform: 'node',
     target: 'node18',
     format: 'cjs',
-    external: ['vscode', './resourceWizard.js', './resourceDetailsBrowser.js', './runtimeToolsBrowser.js', './nuiBrowser.js', './luaUtilitiesBrowser.js', './assetBrowser.js', './assistantVscode.js', './mapEditor.js', './modelEditor.js', './animEditor.js', './dataChecks.js', './textureEditor.js'],
+    external: ['vscode', './resourceWizard.js', './resourceDetailsBrowser.js', './runtimeToolsBrowser.js', './nuiBrowser.js', './luaUtilitiesBrowser.js', './assetBrowser.js', './assistantVscode.js', './mapEditor.js', './modelEditor.js', './animEditor.js', './dataChecks.js', './textureEditor.js', ...binaryAssetEditors.map(name => `./${name}.js`)],
     // The UMD entry uses a factory-scoped require that cannot be bundled statically.
     alias: { 'jsonc-parser': 'jsonc-parser/lib/esm/main.js' },
     banner: { js: `/*!\njsonc-parser\n${await readFile(new URL('../node_modules/jsonc-parser/LICENSE.md', import.meta.url), 'utf8')}\n*/` },
@@ -71,7 +72,8 @@ const dataChecksOptions = { ...wizardOptions, entryPoints: ['src/dataChecks.ts']
 const reportWebviewOptions = { ...snippetOptions, entryPoints: ['src/reportWebview.mts'], outfile: 'dist/reportWebview.js' };
 const assistantOptions = { ...wizardOptions, entryPoints: ['src/assistantVscode.ts'], outfile: 'dist/assistantVscode.js' };
 const mcpOptions = { ...wizardOptions, entryPoints: ['src/assistantMcp.ts'], outfile: 'dist/assistantMcp.js', external: [] };
-const bundles = [options, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
+const editorBundles = binaryAssetEditors.map(name => ({ ...wizardOptions, entryPoints: [`src/${name}.ts`], outfile: `dist/${name}.js` }));
+const bundles = [options, ...editorBundles, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
     utilitiesOptions, utilitiesWebviewOptions, assetOptions, assetWebviewOptions, mapOptions, mapWebviewOptions, modelOptions, modelWebviewOptions, animOptions, animWebviewOptions, textureOptions, textureWebviewOptions, dataChecksOptions, reportWebviewOptions, assistantOptions, mcpOptions];
 
 if (process.argv.includes('--watch')) {
