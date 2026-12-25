@@ -197,6 +197,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             (await import('./placementCapture.js')).installPlacementCompanion(context.extensionUri)),
         vscode.commands.registerCommand('qbxLua.openConvarExplorer', async (uri?: unknown) =>
             (await import('./convarExplorer.js')).openConvarExplorer(resourceControls.resourceIndex, uri instanceof vscode.Uri ? uri : undefined)),
+        vscode.commands.registerCommand('qbxLua.openEntityInspector', async (uri?: unknown) =>
+            (await import('./entityInspector.js')).openEntityInspector(context.extensionUri, resourceControls.resourceIndex, uri instanceof vscode.Uri ? uri : undefined)),
+        vscode.commands.registerCommand('qbxLua.installEntityInspectorCompanion', async () =>
+            (await import('./entityInspector.js')).installEntityInspectorCompanion(context.extensionUri)),
         vscode.commands.registerCommand('qbxLua.openStateBagExplorer', async () =>
             (await import('./stateBagExplorer.js')).openStateBagExplorer(resourceControls.resourceIndex)),
         vscode.commands.registerCommand('qbxLua.setUpAssetPrChecks', async (uri?: unknown) =>

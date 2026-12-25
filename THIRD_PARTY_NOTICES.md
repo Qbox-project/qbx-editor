@@ -25,7 +25,7 @@ reference pages of [citizenfx/fivem-docs](https://github.com/citizenfx/fivem-doc
 at the commit the file records under `source`. Only identifiers, display names
 and groups are taken; no prose or images.
 
-The snippet, Lua utility and placement capture bundles use **jsonc-parser** under the MIT license.
+The snippet, Lua utility, placement capture and OneSync inspector bundles use **jsonc-parser** under the MIT license.
 Its full license notice is retained in the applicable JavaScript bundles.
 
 The reference browser uses **marked** under the MIT license. Its full license

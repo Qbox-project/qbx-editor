@@ -372,6 +372,17 @@
         "icon": "$(settings-gear)"
       },
       {
+        "command": "qbxLua.openEntityInspector",
+        "title": "%command.openEntityInspector.title%",
+        "category": "FiveM",
+        "icon": "$(inspect)"
+      },
+      {
+        "command": "qbxLua.installEntityInspectorCompanion",
+        "title": "%command.installEntityInspectorCompanion.title%",
+        "category": "FiveM"
+      },
+      {
         "command": "qbxLua.checkResourceApiChanges",
         "title": "%command.checkResourceApiChanges.title%",
         "category": "FiveM",

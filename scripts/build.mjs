@@ -3,7 +3,7 @@ import { copyFile, readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer', 'sqlQueryEditor', 'convarExplorer', 'assetCiSetup'];
+const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer', 'sqlQueryEditor', 'convarExplorer', 'entityInspector', 'assetCiSetup'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',
@@ -84,7 +84,7 @@ const assetCiOptions = {
 };
 const editorBundles = [...binaryAssetEditors, ...assetTools].map(name => ({
     ...wizardOptions, entryPoints: [`src/${name}.ts`], outfile: `dist/${name}.js`,
-    banner: name === 'placementCapture' ? options.banner : wizardOptions.banner,
+    banner: name === 'placementCapture' || name === 'entityInspector' ? options.banner : wizardOptions.banner,
     external: ['vscode', './audioEditor.js', './yptEditor.js', './gxt2Editor.js'],
 }));
 const bundles = [options, ...editorBundles, assetCiOptions, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, profilerWebviewOptions, stateBagWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,

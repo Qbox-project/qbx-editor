@@ -21,6 +21,8 @@
   "command.openProfilerCapture.title": "Open Profiler Capture",
   "command.checkSqlQueries.title": "Check SQL Queries",
   "command.openConvarExplorer.title": "Open Convar Explorer",
+  "command.openEntityInspector.title": "Open OneSync Entity Inspector",
+  "command.installEntityInspectorCompanion.title": "Install OneSync Inspector Companion",
   "command.checkResourceApiChanges.title": "Check Resource API Changes",
   "command.openPlacementCapture.title": "Open Placement Capture",
   "command.installPlacementCompanion.title": "Install Placement Companion",
