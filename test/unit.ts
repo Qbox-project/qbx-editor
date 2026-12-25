@@ -10,6 +10,7 @@ import { runAssetEditionTests } from './suite/assetEdition';
 import { runProfilerCaptureTests } from './suite/profilerCapture';
 import { runNuiScenarioTests } from './suite/nuiScenario';
 import { runResourceLuaSourcesTests } from './suite/resourceLuaSources';
+import { runSqlQueryAnalysisTests } from './suite/sqlQueryAnalysis';
 import { runResourceApiTests } from './suite/resourceApi';
 import { runStateBagIndexTests } from './suite/stateBagIndex';
 import { runAssetCiTests } from './suite/assetCi';
@@ -48,6 +49,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['NUI local asset serving, isolation and lifetime', runNuiPreviewServerTests],
     ['Portable NUI scenarios and callback expectations', async () => runNuiScenarioTests()],
     ['Saved resource Lua sources and script sides', async () => runResourceLuaSourcesTests()],
+    ['SQL query columns, definitions and bound parameters', async () => runSqlQueryAnalysisTests()],
     ['Resource API changes and affected Lua calls', async () => runResourceApiTests()],
     ['State bag keys, operations and replication', async () => runStateBagIndexTests()],
     ['Pull request asset checks and GitHub annotations', async () => runAssetCiTests()],

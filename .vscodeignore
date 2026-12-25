@@ -15,6 +15,7 @@
 !LICENSE
 !THIRD_PARTY_NOTICES.md
 !CHANGELOG.md
+!docs/sql-query-checker.md
 !docs/assistant-tools.md
 !docs/lua-utilities.md
 !docs/assets.md

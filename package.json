@@ -360,6 +360,12 @@
         "category": "FiveM"
       },
       {
+        "command": "qbxLua.checkSqlQueries",
+        "title": "%command.checkSqlQueries.title%",
+        "category": "FiveM",
+        "icon": "$(database)"
+      },
+      {
         "command": "qbxLua.checkResourceApiChanges",
         "title": "%command.checkResourceApiChanges.title%",
         "category": "FiveM",

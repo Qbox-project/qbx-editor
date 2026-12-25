@@ -36,6 +36,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
         { label: 'Refresh Server Resource List', command: 'qbxLua.resources.refresh', icon: 'sync', detail: 'Make the running server find resources added since it started.', trusted: true },
     ] },
     { label: 'Checks', tools: [
+        { label: 'Check SQL Queries', command: 'qbxLua.checkSqlQueries', icon: 'database', detail: 'Find unknown columns and placeholder mismatches in resource Lua and open the schema definition.' },
         { label: 'Check Resource API Changes', command: 'qbxLua.checkResourceApiChanges', icon: 'references', detail: 'Compare exports and events with Git HEAD and open affected Lua calls.', trusted: true },
         { label: 'Set Up Pull Request Asset Checks', command: 'qbxLua.setUpAssetPrChecks', icon: 'git-pull-request', detail: 'Install the Enhanced and Legacy checks in a repository’s GitHub Actions workflow.', trusted: true },
         { label: 'Workspace Health', command: 'qbxLua.workspaceHealth', icon: 'pulse', detail: 'Duplicate resource names and unresolved dependencies.' },
