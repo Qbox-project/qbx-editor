@@ -1,15 +1,15 @@
 import * as assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
+import { resolvedTemporary } from './watchedTemporary';
 
 const exec = promisify(execFile);
 
 export async function runAssetCiHostTests(): Promise<void> {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'qbx-action-host-'));
+    const root = await resolvedTemporary('qbx-action-host-');
     const workflow = path.join(root, '.github', 'workflows', 'fivem-assets.yml');
     const git = (...args: string[]) => exec('git', args, { cwd: root, windowsHide: true });
     try {
