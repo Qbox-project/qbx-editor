@@ -2,16 +2,17 @@ import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { inspectResourceHeader } from './assetFormats';
+import { compiledAudioPath, isAudioRelFamily } from './audioPaths';
 import type { AssetCategory, AssetDeclaration, AssetEntry, AssetIssue, AssetReference } from './assetTypes';
 
 export const MAX_INVENTORY_FILES = 5000;
 const EXCLUDED = new Set(['.git', 'node_modules', 'vendor', '.vscode-test', '.svn']);
 const TYPES: Record<string, AssetCategory> = {
     '.ytd': 'texture', '.dds': 'texture', '.ydr': 'model', '.ydd': 'model', '.yft': 'model', '.ybn': 'model',
-    '.ymap': 'map', '.ytyp': 'map', '.ymt': 'map', '.ynv': 'map', '.ynd': 'map', '.ypt': 'map',
+    '.ymap': 'map', '.ytyp': 'map', '.ymf': 'map', '.ymf.xml': 'map', '.ymt': 'map', '.ynv': 'map', '.ynd': 'map', '.ypt': 'map',
     '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.gif': 'image', '.bmp': 'image', '.svg': 'image',
     '.wav': 'audio', '.mp3': 'audio', '.ogg': 'audio', '.m4a': 'audio', '.awc': 'audio',
-    '.webm': 'video', '.mp4': 'video', '.meta': 'metadata', '.xml': 'metadata', '.json': 'metadata', '.ycd': 'other', '.yld': 'other',
+    '.webm': 'video', '.mp4': 'video', '.meta': 'metadata', '.xml': 'metadata', '.json': 'metadata', '.gxt2': 'metadata', '.ycd': 'other', '.yld': 'other',
 };
 export function assetHash(value: string): number {
     if (/[^\x00-\x7f]/.test(value)) { throw new Error('Name hashes are available for ASCII asset names only.'); }
@@ -85,24 +86,33 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
                 queue.push({ relative, depth: current.depth + 1 });
             } else if (child.isFile()) {
                 result.files.add(relative);
-                const extension = path.extname(child.name).toLowerCase();
-                const category = TYPES[extension];
+                const suffix = /(?:\.dat\d+\.rel|\.ymf\.xml)$/i.exec(child.name)?.[0] ?? path.extname(child.name);
+                const extension = suffix.toLowerCase();
+                const category = extension.startsWith('.dat') && (extension === '.dat' || extension.endsWith('.rel')) ? 'audio' : TYPES[extension];
                 if (!category) { continue; }
                 try {
                     const filename = await fs.realpath(path.join(canonical, relative));
                     if (!assetContained(canonical, filename)) { result.incomplete = true; continue; }
                     const stat = await fs.stat(filename);
                     if (!stat.isFile()) { result.incomplete = true; continue; }
+                    let format = extension.slice(1).toUpperCase();
+                    if (extension === '.dat') {
+                        const header = await readAssetBytes(canonical, relative, 8, true);
+                        if (header.length !== 8 || !isAudioRelFamily(header.readUInt32LE(0))) { continue; }
+                        const dataLength = header.readUInt32LE(4);
+                        if (dataLength < 4 || dataLength + 28 > stat.size) { continue; }
+                        format = `DAT${header.readUInt32LE(0)} REL`;
+                    }
                     const name = child.name.slice(0, -extension.length);
                     const entry: AssetEntry = { id: String(result.entries.length), path: relative, name,
-                        category, extension, size: stat.size, hash: /^[\x00-\x7f]*$/.test(name) ? assetHash(name) : undefined, format: extension.slice(1).toUpperCase(), issues: [] };
+                        category, extension, size: stat.size, hash: /^[\x00-\x7f]*$/.test(name) ? assetHash(name) : undefined, format, issues: [] };
                     if (!stat.size) { entry.issues.push('File is empty.'); }
-                    if (extension.startsWith('.y') || extension === '.dds') {
+                    if ((extension.startsWith('.y') && extension !== '.ymf.xml') || extension === '.dds') {
                         const header = await readAssetBytes(canonical, relative, 160, true);
                         if (extension === '.dds') {
                             if (header.length < 128 || header.toString('latin1', 0, 4) !== 'DDS ' || header.readUInt32LE(4) !== 124 || header.readUInt32LE(76) !== 32) { entry.issues.push('Invalid or truncated DDS header.'); }
                         } else {
-                            const info = inspectResourceHeader(header);
+                            const info = inspectResourceHeader(header, extension);
                             entry.format = info.container + (info.version !== undefined ? ` v${info.version}` : '');
                             if (info.container === 'Unrecognized') { entry.issues.push('Unknown container header; format validation is unavailable.'); }
                             if (info.container === 'RSC7' && (!info.systemBytes || (info.systemBytes + (info.graphicsBytes ?? 0)) > 128 * 1024 * 1024)) { entry.issues.push('Resource pages are empty or exceed the bounded inspection limit.'); }
@@ -166,6 +176,14 @@ export function declarationTargets(declaration: AssetDeclaration, inventory: Ass
     if (value.startsWith('/') || value.split('/').includes('..')) { return { matches: [], note: 'Path escapes the resource; not followed.', missing: true }; }
     const pattern = value.replace(/^\.\//, '');
     const candidates = declaration.dataType === 'AUDIO_WAVEPACK' ? inventory.directories : inventory.files;
+    const result = matchDeclarationPath(pattern, candidates, inventory);
+    const compiled = compiledAudioPath(declaration.dataType, pattern);
+    if (!compiled) { return result; }
+    const rel = matchDeclarationPath(compiled, candidates, inventory);
+    if (!result.matches.length) { return rel.missing && result.unverified ? result : rel; }
+    return { ...result, matches: [...result.matches, ...rel.matches] };
+}
+function matchDeclarationPath(pattern: string, candidates: Set<string>, inventory: AssetInventory) {
     const comparison = (value: string): string => process.platform === 'win32' ? value.toLowerCase() : value;
     const matchPattern = comparison(pattern);
     const fixedPrefix = matchPattern.split(/[?*]/)[0];
@@ -195,6 +213,14 @@ export function referenceTargets(reference: AssetReference, entries: AssetEntry[
         : reference.kind === 'textureDictionary' || reference.kind === 'texture' ? ['.ytd']
             : reference.kind === 'particleAsset' ? ['.ypt'] : ['.awc'];
     const name = reference.kind === 'texture' ? reference.dictionary : reference.value;
+    if (reference.kind === 'audioBank' && name) {
+        const bank = name.replaceAll('\\', '/').toLowerCase();
+        return entries.filter(entry => {
+            if (entry.extension !== '.awc') { return false; }
+            const stem = entry.path.slice(0, -4).toLowerCase();
+            return stem === bank || stem.endsWith('/' + bank);
+        });
+    }
     return entries.filter((entry) => extensions.includes(entry.extension) && ((name !== undefined && entry.name.toLowerCase() === name.toLowerCase())
         || (reference.kind !== 'texture' && reference.hash !== undefined && entry.hash === (reference.hash >>> 0))));
 }

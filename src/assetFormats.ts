@@ -1,5 +1,6 @@
 import { inflateRaw } from 'node:zlib';
 import { promisify } from 'node:util';
+import { isXml } from './xmlLite';
 import type { AssetTexture, TextureEncoding } from './assetTypes';
 
 const inflate = promisify(inflateRaw);
@@ -21,7 +22,11 @@ export function resourcePageSize(flags: number): number {
         + ((flags >>> 7) & 15) * 64 + ((flags >>> 5) & 3) * 128 + ((flags >>> 4) & 1) * 256;
     return 512 * 2 ** (flags & 15) * units;
 }
-export function inspectResourceHeader(data: Buffer): ResourceHeader {
+export function inspectResourceHeader(data: Buffer, extension?: string): ResourceHeader {
+    if (extension === '.ymf' || extension === '.ymt') {
+        const bom = data.length >= 2 ? data.readUInt16BE(0) : 0;
+        if (isXml(data) || (extension === '.ymt' && (bom === 0xfffe || bom === 0xfeff))) { return { container: 'XML', notes: [] }; }
+    }
     const container = data.subarray(0, 4).toString('latin1');
     if (container === 'FXAP') { return { container: 'FXAP (asset escrow)', notes: ['Encrypted asset escrow content cannot be inspected.'] }; }
     if (container === 'RSC7') {

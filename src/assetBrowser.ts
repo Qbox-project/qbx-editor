@@ -192,6 +192,14 @@ export class AssetController implements vscode.Disposable {
                     if (header.container === 'RSC7') { file = await parseYtd(bytes); }
                 }
                 if (file) { data.textures = file.textures.map(({ offset: _offset, length: _length, pitch: _pitch, ...texture }) => texture); data.notes.push(...file.notes); if (this.current(generation) && this.detailGeneration === detailGeneration) { this.cached = { id: entry.id, file }; } }
+            } else if (entry.category === 'audio' && entry.extension.startsWith('.dat')) {
+                data.notes.push('Open file to inspect the indexed entries in the audio metadata editor.');
+            } else if (entry.extension === '.awc') {
+                data.notes.push('Open file to browse the wave streams, preview supported sounds and import WAV files.');
+            } else if (entry.extension === '.gxt2') {
+                data.notes.push('Open file to search labels, edit text and compare translations.');
+            } else if (entry.extension === '.ymf.xml') {
+                data.notes.push('Open file to inspect this map manifest.');
             } else if (MEDIA[entry.extension]) {
                 const bytes = await readAssetBytes(this.inventory.root, entry.path, 16 * 1024 * 1024);
                 data.media = { ...MEDIA[entry.extension], data: bytes.toString('base64') };
@@ -211,10 +219,14 @@ export class AssetController implements vscode.Disposable {
                 } else { try { JSON.parse(contents); data.metadata.push({ name: 'JSON', value: 'Syntax parsed successfully' }); } catch { data.notes.push('JSON syntax is invalid; open the file to inspect it.'); } }
             } else {
                 const bytes = await readAssetBytes(this.inventory.root, entry.path, 160, true);
-                const header = inspectResourceHeader(bytes);
+                const header = inspectResourceHeader(bytes, entry.extension);
                 data.notes.push(...header.notes);
                 if (header.systemBytes !== undefined) { data.metadata.push({ name: 'Resource pages', value: `${header.systemBytes.toLocaleString()} system + ${(header.graphicsBytes ?? 0).toLocaleString()} graphics bytes` }); }
                 data.notes.push(['.ymap', '.ytyp'].includes(entry.extension) ? 'Open file shows entities, interiors and coordinates in the map viewer.'
+                    : entry.extension === '.ymf' ? 'Open file to inspect this map manifest.'
+                    : entry.extension === '.ymt' ? 'Open file to inspect this YMT metadata.'
+                    : entry.extension === '.ynv' || entry.extension === '.ynd' ? 'Open file to inspect navigation geometry and its connections on a map.'
+                    : entry.extension === '.ypt' ? 'Open file to browse effects and emitters and copy particle playback code.'
                     : ['.ydr', '.ydd', '.yft', '.ybn'].includes(entry.extension) ? 'Open file shows a 3D preview in the model viewer.'
                         : entry.extension === '.ycd' ? 'Open file lists the clips of this animation dictionary.'
                         : 'No decoder is provided for this format.');
@@ -243,7 +255,16 @@ export class AssetController implements vscode.Disposable {
         else if (message.type === 'openAsset' && this.inventory) {
             const filename = await fs.realpath(path.join(this.inventory.root, entry.path));
             if (!this.current(generation) || !assetContained(this.inventory.root, filename)) { return; }
-            await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(filename));
+            const uri = vscode.Uri.file(filename);
+            if (entry.category === 'audio' && entry.extension.startsWith('.dat')) {
+                await vscode.commands.executeCommand('vscode.openWith', uri, 'qbxLua.audioEditor');
+            } else if (entry.extension === '.ymf.xml') {
+                await vscode.commands.executeCommand('qbxLua.openMapManifestViewer', uri);
+            } else if (entry.extension === '.ymt') {
+                await vscode.commands.executeCommand('qbxLua.openYmtViewer', uri);
+            } else {
+                await vscode.commands.executeCommand('vscode.open', uri);
+            }
         } else if (message.type === 'savePng' && typeof message.name === 'string' && typeof message.data === 'string') { await this.savePng(entry, message.name, message.data, generation); }
         else if (message.type === 'detail' && count(message.requestId)) { await this.detail(entry, message.requestId); }
         else if (message.type === 'findReferences' && count(message.requestId)) {

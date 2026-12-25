@@ -187,6 +187,39 @@ const tests: Test[] = [
         assert.equal(referenceTargets({ kind: 'texture', value: 'test_diffuse', dictionary: 'Foo', location }, inventory.entries).length, 2);
         assert.throws(() => assetHash('café'), /ASCII/);
     })],
+    ['audio metadata inventory and manifest links use the full compiled REL suffix', () => temporary(async (root) => {
+        const emptyRel = Buffer.alloc(32);
+        emptyRel.writeUInt32LE(54, 0);
+        emptyRel.writeUInt32LE(4, 4);
+        emptyRel.writeUInt32LE(4, 12);
+        await fs.writeFile(path.join(root, 'sounds.dat54.rel'), emptyRel);
+        await fs.writeFile(path.join(root, 'standalone.dat'), emptyRel);
+        await fs.writeFile(path.join(root, 'population.dat'), 'unrelated game data');
+        await fs.writeFile(path.join(root, 'unrelated.rel'), emptyRel);
+        const inventory = await inventoryAssets(root);
+        assert.deepEqual(inventory.entries.map((entry) => [entry.name, entry.extension, entry.category]), [
+            ['sounds', '.dat54.rel', 'audio'], ['standalone', '.dat', 'audio'],
+        ]);
+        const sounds = declaration('sounds.dat', 'AUDIO_SOUNDDATA');
+        const result = declarationTargets(sounds, inventory);
+        assert.deepEqual(result.matches, ['sounds.dat54.rel']);
+        assert.equal(result.note, undefined);
+        assert.deepEqual(declarationTargets(declaration('s*.dat', 'AUDIO_SOUNDDATA'), inventory).matches.sort(),
+            ['sounds.dat54.rel', 'standalone.dat']);
+        assert.equal(declarationTargets(declaration('sounds.dat', 'AUDIO_GAMEDATA'), inventory).missing, true);
+        assert.equal(declarationTargets(declaration('sounds.dat'), inventory).missing, true);
+        assert.deepEqual(referenceIdsForAsset(inventory.entries[0], [{ id: 'manifest', declaration: sounds }]).ids, ['manifest']);
+    })],
+    ['map manifests in binary and XML form appear with their container and map name', () => temporary(async (root) => {
+        await fs.writeFile(path.join(root, '_manifest.ymf'), 'PSIN');
+        await fs.writeFile(path.join(root, '_manifest.ymf.xml'), '<CPackFileMetaData/>');
+        await fs.writeFile(path.join(root, 'text.ymt'), '<CPedVariationInfo/>');
+        const { entries } = await inventoryAssets(root);
+        assert.deepEqual(entries.map((entry) => [entry.name, entry.extension, entry.category, entry.format, entry.issues]), [
+            ['_manifest', '.ymf', 'map', 'PSO', []], ['_manifest', '.ymf.xml', 'map', 'YMF.XML', []],
+            ['text', '.ymt', 'map', 'XML', []],
+        ]);
+    })],
     ['manifest health distinguishes files, audio directories, excluded coverage and missing paths', async () => temporary(async (root) => {
         await fs.mkdir(path.join(root, 'audio', 'mywaves'), { recursive: true });
         await fs.mkdir(path.join(root, '.assets')); await fs.mkdir(path.join(root, 'node_modules')); await fs.mkdir(path.join(root, 'images'));
@@ -241,8 +274,10 @@ const tests: Test[] = [
             { id: 'pack-glob', declaration: declaration('sfx/*', 'AUDIO_WAVEPACK') },
             { id: 'other-pack', declaration: declaration('sfx/dlc_custom2', 'AUDIO_WAVEPACK') },
             { id: 'file-declaration', declaration: declaration('sfx/dlc_custom') },
+            { id: 'native', reference: { kind: 'audioBank', value: 'DLC_CUSTOM\\BANK', location } },
+            { id: 'other-native', reference: { kind: 'audioBank', value: 'other_pack/bank', location } },
         ];
-        assert.deepEqual(referenceIdsForAsset(wave, waveRows), { ids: ['pack', 'pack-glob'], incomplete: false });
+        assert.deepEqual(referenceIdsForAsset(wave, waveRows), { ids: ['pack', 'pack-glob', 'native'], incomplete: false });
     }],
 ];
 export async function runAssetTests(): Promise<void> {
