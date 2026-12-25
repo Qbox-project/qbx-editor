@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CPackFileMetaData>
+  <MapDataGroups itemType="CMapDataGroup">
+    <Item>
+      <Name>canal_pump_night</Name>
+      <Bounds><Item>canal_bank</Item><Item>canal_rail</Item></Bounds>
+      <Flags>TIME_DEPENDENT WEATHER_DEPENDENT</Flags>
+      <WeatherTypes><Item>RAIN</Item></WeatherTypes>
+      <HoursOnOff value="8388611"/>
+    </Item>
+  </MapDataGroups>
+  <HDTxdBindingArray>
+    <Item>
+      <assetType>AT_DRB</assetType>
+      <targetAsset>canal_pump_shell</targetAsset>
+      <HDTxd>canal_pump_detail</HDTxd>
+    </Item>
+  </HDTxdBindingArray>
+  <imapDependencies>
+    <Item>
+      <imapName>canal_approach</imapName>
+      <itypName>canal_signs</itypName>
+      <packFileName>canal_pack</packFileName>
+    </Item>
+  </imapDependencies>
+  <imapDependencies_2>
+    <Item>
+      <imapName>canal_pump_map</imapName>
+      <manifestFlags>INTERIOR_DATA</manifestFlags>
+      <itypDepArray><Item>canal_shells</Item><Item>canal_signs</Item></itypDepArray>
+    </Item>
+    <Item>
+      <imapName>canal_lights</imapName>
+      <manifestFlags/>
+      <itypDepArray/>
+    </Item>
+  </imapDependencies_2>
+  <itypDependencies_2>
+    <Item>
+      <itypName>canal_shells</itypName>
+      <manifestFlags>INTERIOR_DATA</manifestFlags>
+      <itypDepArray><Item>canal_doors</Item><Item>hash_EE010203</Item></itypDepArray>
+    </Item>
+  </itypDependencies_2>
+  <Interiors itemType="CInteriorBoundsFiles">
+    <Item>
+      <Name>canal_pump_room</Name>
+      <Bounds><Item>canal_floor</Item><Item>canal_walls</Item></Bounds>
+    </Item>
+  </Interiors>
+</CPackFileMetaData>

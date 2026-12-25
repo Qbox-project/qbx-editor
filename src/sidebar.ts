@@ -9,6 +9,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     { label: 'Maps, models and assets', tools: [
         { label: 'Browse Resource Assets', command: 'qbxLua.openAssets', icon: 'file-media', detail: 'Search a resource\'s files, preview textures and media, and check manifest declarations.' },
         { label: 'Open Map Viewer', command: 'qbxLua.openMapViewer', icon: 'map', detail: 'Read a .ymap or .ytyp: entities, interiors, rooms and copyable coordinates.' },
+        { label: 'Open Map Manifest Viewer', command: 'qbxLua.openMapManifestViewer', icon: 'list-tree', detail: 'Inspect the map dependencies and other entries in a .ymf or .ymf.xml manifest.' },
         { label: 'Open Model Viewer', command: 'qbxLua.openModelViewer', icon: 'symbol-misc', detail: 'Preview a .ydr, .ydd, .yft or .ybn in 3D and inspect embedded textures.' },
         { label: 'Open Texture Viewer', command: 'qbxLua.openTextureViewer', icon: 'file-media', detail: 'Preview the textures of a .ytd or a .dds, and replace, add or delete them from PNG files.' },
         { label: 'New Texture Dictionary', command: 'qbxLua.newTextureDictionary', icon: 'new-file', detail: 'Make a .ytd from PNG files, with mip levels and compression done for you.' },

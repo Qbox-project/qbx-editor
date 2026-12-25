@@ -8,6 +8,7 @@ import { getAnimHtml } from '../../src/animHtml';
 import type { AnimView } from '../../src/animTypes';
 import { assetContained, assetHash } from '../../src/assetInventory';
 import { MapEditor } from '../../src/mapEditor';
+import { openMapManifestEditor } from '../../src/mapManifestEditor';
 import { getMapHtml } from '../../src/mapHtml';
 import type { MapView } from '../../src/mapTypes';
 import { ModelEditor, texturePreview } from '../../src/modelEditor';
@@ -22,6 +23,7 @@ import type { TextureView } from '../../src/textureTypes';
 import { syntheticYtd } from './assets';
 import { syntheticLayeredYcd, syntheticPedYcd } from './animData';
 import { mapFixture, syntheticFloorYbn, syntheticMeta, typesFixture } from './mapFixtures';
+import { mapManifestFixture } from './mapManifest';
 import { syntheticLiveryYft, syntheticYcd, syntheticYdr } from './modelData';
 import { testImage } from './textureEdit';
 
@@ -56,6 +58,65 @@ async function waitFor(what: string, probe: () => boolean, milliseconds = 15_000
     }
 }
 function panel(viewType: string): vscode.WebviewPanel { return vscode.window.createWebviewPanel(viewType, 'Viewer test', vscode.ViewColumn.One); }
+
+export async function runMapManifestHostTest(): Promise<void> {
+    // Run the interaction after the actual webview script has wired up its controls.
+    function interact(viewer: vscode.WebviewPanel, script: string): void {
+        const html = viewer.webview.html;
+        const nonce = /<script nonce="([a-f0-9]+)">/.exec(html)?.[1];
+        assert.ok(nonce);
+        viewer.webview.html = html.replace('</body>', `<script nonce="${nonce}">${script}</script></body>`);
+    }
+    await temporary(async (root) => {
+        const binary = vscode.Uri.file(path.join(root, '_manifest.ymf'));
+        const xml = vscode.Uri.file(path.join(root, '_manifest.ymf.xml'));
+        const items = Array.from({ length: 101 }, (_, index) =>
+            `<Item><imapName>map_${index}</imapName><itypDepArray><Item>type_&lt;test&gt;</Item></itypDepArray></Item>`).join('');
+        const source = `<CPackFileMetaData><imapDependencies_2>${items}</imapDependencies_2></CPackFileMetaData>`;
+        await fs.writeFile(binary.fsPath, mapManifestFixture());
+        await fs.writeFile(xml.fsPath, source);
+        const customTab = (uri: vscode.Uri, type: string): boolean => tabs().some(({ input }) =>
+            input instanceof vscode.TabInputCustom && input.viewType === type && input.uri.toString() === uri.toString());
+        await vscode.commands.executeCommand('vscode.open', binary);
+        await waitFor('the binary manifest in its default viewer', () => customTab(binary, 'qbxLua.mapManifestViewer'));
+        const binaryViewer = panel('qbxLua.binaryMapManifestHostTest');
+        try {
+            await openMapManifestEditor(binary, binaryViewer);
+            assert.match(binaryViewer.webview.html, /Map manifest &middot; PSO/);
+            assert.match(binaryViewer.webview.html, /hash_F06266EB<\/td>/);
+            interact(binaryViewer, "const select = document.getElementById('group'); select.value = '1'; select.dispatchEvent(new Event('change'));");
+            await waitFor('the HD texture bindings group', () => binaryViewer.webview.html.includes('canal_pump_detail</td>'));
+        } finally { binaryViewer.dispose(); }
+        await vscode.commands.executeCommand('vscode.open', xml);
+        await waitFor('the XML export in the text editor', () => tabs().some(({ input }) => input instanceof vscode.TabInputText && input.uri.toString() === xml.toString()));
+        await vscode.commands.executeCommand('qbxLua.openMapManifestViewer');
+        await waitFor('the active XML export in its optional viewer', () => customTab(xml, 'qbxLua.mapManifestViewerXml'));
+
+        const viewer = panel('qbxLua.mapManifestHostTest');
+        try {
+            await openMapManifestEditor(xml, viewer);
+            const html = viewer.webview.html;
+            assert.match(html, /map_0<\/td>/);
+            assert.match(html, /type_&lt;test&gt;/);
+            assert.doesNotMatch(html, /type_<test>|map_100<\/td>/);
+            assert.match(html, /<th scope="col">/);
+            assert.equal(viewer.webview.options.enableCommandUris, false);
+            assert.deepEqual(viewer.webview.options.localResourceRoots, []);
+            assert.match(html, /default-src 'none'/);
+            interact(viewer, "document.getElementById('next').click();");
+            await waitFor('the second page of entries', () => viewer.webview.html.includes('map_100</td>'));
+            assert.doesNotMatch(viewer.webview.html, /map_0<\/td>/);
+            assert.equal(await fs.readFile(xml.fsPath, 'utf8'), source);
+            await fs.writeFile(xml.fsPath, '<CPackFileMetaData/>');
+            await waitFor('the empty manifest after re-export', () => viewer.webview.html.includes('no entries'));
+            await fs.writeFile(xml.fsPath, 'invalid');
+            await waitFor('a readable manifest error', () => viewer.webview.html.includes('role="alert"'));
+            assert.doesNotMatch(viewer.webview.html, /<tbody>/);
+            await fs.truncate(xml.fsPath, 32 * 1024 * 1024 + 1);
+            await waitFor('the file size limit', () => viewer.webview.html.includes('32 MiB inspection limit'));
+        } finally { viewer.dispose(); }
+    });
+}
 async function resource(root: string): Promise<{ map: vscode.Uri; types: vscode.Uri; model: vscode.Uri; xml: vscode.Uri; clips: vscode.Uri; textures: vscode.Uri }> {
     const stream = path.join(root, 'test_resource', 'stream');
     await fs.mkdir(stream, { recursive: true });

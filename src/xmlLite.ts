@@ -1,5 +1,11 @@
 export interface XmlElement { name: string; attributes: Record<string, string>; children: XmlElement[]; text: string }
 export const MAX_XML_ELEMENTS = 500_000;
+
+export function isXml(data: Buffer): boolean {
+    let at = data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf ? 3 : 0;
+    while (at < data.length && (data[at] === 0x20 || data[at] === 0x09 || data[at] === 0x0a || data[at] === 0x0d)) { at++; }
+    return data[at] === 0x3c;
+}
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const TAG = /<([^\s/>]+)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/y;
 

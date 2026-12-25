@@ -196,6 +196,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
                 await new MapEditor(context.extensionUri, document.uri, panel).open(viewType === 'qbxLua.mapViewerXml');
             },
         }, { supportsMultipleEditorsPerDocument: true })),
+        ...['qbxLua.mapManifestViewer', 'qbxLua.mapManifestViewerXml'].map((viewType) => vscode.window.registerCustomEditorProvider(viewType, {
+            openCustomDocument: (uri: vscode.Uri) => ({ uri, dispose: () => undefined }),
+            resolveCustomEditor: async (document: vscode.CustomDocument, panel: vscode.WebviewPanel, token: vscode.CancellationToken) => {
+                const { openMapManifestEditor } = await import('./mapManifestEditor.js');
+                if (!token.isCancellationRequested) { await openMapManifestEditor(document.uri, panel); }
+            },
+        }, { supportsMultipleEditorsPerDocument: true })),
+        vscode.commands.registerCommand('qbxLua.openMapManifestViewer', async (uri?: unknown) => {
+            const pattern = /\.ymf(?:\.xml)?$/i;
+            const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open Map Manifest Viewer', { 'Map manifests': ['ymf', 'xml'] }, pattern);
+            if (!target) { return; }
+            if (!pattern.test(target.path)) {
+                void vscode.window.showWarningMessage('Choose a .ymf map manifest or a .ymf.xml export.');
+                return;
+            }
+            const viewType = /\.xml$/i.test(target.path) ? 'qbxLua.mapManifestViewerXml' : 'qbxLua.mapManifestViewer';
+            await vscode.commands.executeCommand('vscode.openWith', target, viewType);
+        }),
         vscode.window.registerCustomEditorProvider('qbxLua.modelViewer', {
             openCustomDocument: (uri: vscode.Uri) => ({ uri, dispose: () => undefined }),
             resolveCustomEditor: async (document: vscode.CustomDocument, panel: vscode.WebviewPanel) => {

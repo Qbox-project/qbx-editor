@@ -16,17 +16,18 @@ export interface MetaBlock { type: number; offset: number; length: number }
 export type MetaVector = [number, number, number] | [number, number, number, number];
 
 const hashes = new Map<string, number>();
+/** Case-sensitive name hash, without retaining strings read from asset files. */
+export function hashName(name: string): number {
+    let hash = 0;
+    for (let index = 0; index < name.length; index++) {
+        hash = (hash + (name.charCodeAt(index) & 0xff)) >>> 0; hash = (hash + (hash << 10)) >>> 0; hash ^= hash >>> 6;
+    }
+    hash = (hash + (hash << 3)) >>> 0; hash ^= hash >>> 11; return (hash + (hash << 15)) >>> 0;
+}
 /** Structure and field names are hashed case-sensitively, unlike asset names. */
 export function metaHash(name: string): number {
     let hash = hashes.get(name);
-    if (hash === undefined) {
-        hash = 0;
-        for (let index = 0; index < name.length; index++) {
-            hash = (hash + (name.charCodeAt(index) & 0xff)) >>> 0; hash = (hash + (hash << 10)) >>> 0; hash ^= hash >>> 6;
-        }
-        hash = (hash + (hash << 3)) >>> 0; hash ^= hash >>> 11; hash = (hash + (hash << 15)) >>> 0;
-        hashes.set(name, hash);
-    }
+    if (hash === undefined) { hash = hashName(name); hashes.set(name, hash); }
     return hash;
 }
 

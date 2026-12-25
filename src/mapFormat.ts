@@ -3,7 +3,8 @@ import { normalize, type Quat, type Vec3 } from './mapMath';
 import { MetaType, parseMeta, type MetaFile, type MetaRecord } from './metaFormat';
 import { metaNames } from './metaNames';
 import { hashText } from './metaXml';
-import { parseXml, type XmlElement } from './xmlLite';
+import { isXml, parseXml, type XmlElement } from './xmlLite';
+export { isXml } from './xmlLite';
 
 export const MAX_MAP_XML_BYTES = 32 * 1024 * 1024;
 export interface NameRef { hash: number; name?: string }
@@ -182,11 +183,6 @@ function build(root: Source, source: 'binary' | 'xml'): MapFile {
     if (root.type === 'CMapData') { return mapDocument(root, source); }
     if (root.type === 'CMapTypes') { return typesDocument(root, source); }
     throw new Error(`This file holds ${root.type} data; the map viewer reads map data (CMapData) and archetype definitions (CMapTypes).`);
-}
-export function isXml(data: Buffer): boolean {
-    let at = data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf ? 3 : 0;
-    while (at < data.length && (data[at] === 0x20 || data[at] === 0x09 || data[at] === 0x0a || data[at] === 0x0d)) { at++; }
-    return data[at] === 0x3c;
 }
 /** Reads binary (RSC7 Meta) or XML map data. `meta` is present for binary files so they can be exported as XML. */
 export async function readMapFile(data: Buffer): Promise<{ document: MapFile; meta?: MetaFile }> {

@@ -420,6 +420,12 @@
         "category": "FiveM"
       },
       {
+        "command": "qbxLua.openMapManifestViewer",
+        "title": "%command.openMapManifestViewer.title%",
+        "category": "FiveM",
+        "icon": "$(list-tree)"
+      },
+      {
         "command": "qbxLua.openModelViewer",
         "title": "%command.openModelViewer.title%",
         "category": "FiveM",
@@ -511,6 +517,11 @@
           "command": "qbxLua.openMapViewer",
           "when": "resourceScheme == file && (resourceExtname == .ymap || resourceExtname == .ytyp || resourceFilename =~ /\\.(ymap|ytyp)\\.xml$/i)",
           "group": "navigation@51"
+        },
+        {
+          "command": "qbxLua.openMapManifestViewer",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.ymf(\\.xml)?$/i",
+          "group": "navigation@52"
         }
       ],
       "qbxLua.resources": [
@@ -570,6 +581,11 @@
           "command": "qbxLua.openMapViewer",
           "when": "resourceScheme == file && (resourceExtname == .ymap || resourceExtname == .ytyp || resourceFilename =~ /\\.(ymap|ytyp)\\.xml$/i) && activeEditor == workbench.editors.files.textFileEditor",
           "group": "navigation@50"
+        },
+        {
+          "command": "qbxLua.openMapManifestViewer",
+          "when": "resourceScheme == file && resourceFilename =~ /\\.ymf(\\.xml)?$/i && activeEditor == workbench.editors.files.textFileEditor",
+          "group": "navigation@51"
         }
       ],
       "editor/title/context": [
@@ -1056,6 +1072,22 @@
         "priority": "default"
       },
       {
+        "viewType": "qbxLua.mapManifestViewer",
+        "displayName": "%customEditor.mapManifestViewer.displayName%",
+        "selector": [
+          { "filenamePattern": "*.ymf" }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "qbxLua.mapManifestViewerXml",
+        "displayName": "%customEditor.mapManifestViewer.displayName%",
+        "selector": [
+          { "filenamePattern": "*.ymf.xml" }
+        ],
+        "priority": "option"
+      },
+      {
         "viewType": "qbxLua.mapViewer",
         "displayName": "%customEditor.mapViewer.displayName%",
         "selector": [
@@ -1188,6 +1220,7 @@
             },
             "completionEvents": [
               "onCommand:qbxLua.openMapViewer",
+              "onCommand:qbxLua.openMapManifestViewer",
               "onCommand:qbxLua.openAudioEditor",
               "onCommand:qbxLua.openAwcEditor",
               "onCommand:qbxLua.openModelViewer",

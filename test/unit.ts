@@ -10,6 +10,7 @@ import { runAssistantToolsTests } from './suite/assistantTools';
 import { runCheckTests } from './suite/checks';
 import { runLuaUtilitiesCoreTests } from './suite/luaUtilities';
 import { runMapDataTests } from './suite/mapData';
+import { runMapManifestTests } from './suite/mapManifest';
 import { runModelDataTests } from './suite/modelData';
 import { runNuiPreviewServerTests } from './suite/nuiPreviewServer';
 import { runRconTests } from './suite/rcon';
@@ -37,6 +38,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['AWC wave import and replacement', async () => runAwcWriteTests()],
     ['Texture editing: PNG input, mip levels, encodings and dictionary writing', runTextureEditTests],
     ['Map data decoding, XML export, world placement and Lua snippets', runMapDataTests],
+    ['Map manifest dependencies from binary PSO and XML', async () => runMapManifestTests()],
     ['Model and collision decoding', runModelDataTests],
     ['Animation decoding and ped skeleton poses', runAnimDataTests],
     ['Resource data checks, locale matrix and their reports', runCheckTests],

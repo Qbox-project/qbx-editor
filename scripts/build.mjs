@@ -10,7 +10,7 @@ const options = {
     platform: 'node',
     target: 'node18',
     format: 'cjs',
-    external: ['vscode', './resourceWizard.js', './resourceDetailsBrowser.js', './runtimeToolsBrowser.js', './nuiBrowser.js', './luaUtilitiesBrowser.js', './assetBrowser.js', './assistantVscode.js', './mapEditor.js', './modelEditor.js', './animEditor.js', './dataChecks.js', './textureEditor.js', './audioEditor.js', ...binaryAssetEditors.map(name => `./${name}.js`)],
+    external: ['vscode', './resourceWizard.js', './resourceDetailsBrowser.js', './runtimeToolsBrowser.js', './nuiBrowser.js', './luaUtilitiesBrowser.js', './assetBrowser.js', './assistantVscode.js', './mapEditor.js', './mapManifestEditor.js', './modelEditor.js', './animEditor.js', './dataChecks.js', './textureEditor.js', './audioEditor.js', ...binaryAssetEditors.map(name => `./${name}.js`)],
     // The UMD entry uses a factory-scoped require that cannot be bundled statically.
     alias: { 'jsonc-parser': 'jsonc-parser/lib/esm/main.js' },
     banner: { js: `/*!\njsonc-parser\n${await readFile(new URL('../node_modules/jsonc-parser/LICENSE.md', import.meta.url), 'utf8')}\n*/` },
@@ -61,6 +61,7 @@ const assetOptions = { ...wizardOptions, entryPoints: ['src/assetBrowser.ts'], o
 const assetWebviewOptions = { ...snippetOptions, entryPoints: ['src/assetWebview.mts'], outfile: 'dist/assetWebview.js',
     banner: { js: '/*! Contains @bis-toolkit/bcn 1.0.2, GPL-3.0-or-later. See THIRD_PARTY_NOTICES.md and LICENSE. */' } };
 const mapOptions = { ...wizardOptions, entryPoints: ['src/mapEditor.ts'], outfile: 'dist/mapEditor.js' };
+const mapManifestOptions = { ...wizardOptions, entryPoints: ['src/mapManifestEditor.ts'], outfile: 'dist/mapManifestEditor.js' };
 const mapWebviewOptions = { ...snippetOptions, entryPoints: ['src/mapWebview.mts'], outfile: 'dist/mapWebview.js' };
 const modelOptions = { ...wizardOptions, entryPoints: ['src/modelEditor.ts'], outfile: 'dist/modelEditor.js', banner: assetWebviewOptions.banner };
 const modelWebviewOptions = { ...assetWebviewOptions, entryPoints: ['src/modelWebview.mts'], outfile: 'dist/modelWebview.js' };
@@ -75,7 +76,7 @@ const assistantOptions = { ...wizardOptions, entryPoints: ['src/assistantVscode.
 const mcpOptions = { ...wizardOptions, entryPoints: ['src/assistantMcp.ts'], outfile: 'dist/assistantMcp.js', external: [] };
 const editorBundles = binaryAssetEditors.map(name => ({ ...wizardOptions, entryPoints: [`src/${name}.ts`], outfile: `dist/${name}.js` }));
 const bundles = [options, ...editorBundles, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
-    utilitiesOptions, utilitiesWebviewOptions, assetOptions, assetWebviewOptions, mapOptions, mapWebviewOptions, modelOptions, modelWebviewOptions, animOptions, animWebviewOptions, audioOptions, textureOptions, textureWebviewOptions, dataChecksOptions, reportWebviewOptions, assistantOptions, mcpOptions];
+    utilitiesOptions, utilitiesWebviewOptions, assetOptions, assetWebviewOptions, mapOptions, mapManifestOptions, mapWebviewOptions, modelOptions, modelWebviewOptions, animOptions, animWebviewOptions, audioOptions, textureOptions, textureWebviewOptions, dataChecksOptions, reportWebviewOptions, assistantOptions, mcpOptions];
 
 if (process.argv.includes('--watch')) {
     const contexts = await Promise.all(bundles.map((options) => context(options)));
