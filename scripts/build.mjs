@@ -1,9 +1,9 @@
 import { build, context } from 'esbuild';
-import { readFile } from 'node:fs/promises';
+import { copyFile, readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer'];
+const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer', 'assetCiSetup'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',
@@ -78,15 +78,22 @@ const dataChecksOptions = { ...wizardOptions, entryPoints: ['src/dataChecks.ts']
 const reportWebviewOptions = { ...snippetOptions, entryPoints: ['src/reportWebview.mts'], outfile: 'dist/reportWebview.js' };
 const assistantOptions = { ...wizardOptions, entryPoints: ['src/assistantVscode.ts'], outfile: 'dist/assistantVscode.js' };
 const mcpOptions = { ...wizardOptions, entryPoints: ['src/assistantMcp.ts'], outfile: 'dist/assistantMcp.js', external: [] };
+const assetCiOptions = {
+    entryPoints: ['src/assetCi.ts'], outfile: 'dist/assetCi.js', platform: 'node', target: 'node18', format: 'cjs',
+    bundle: true, logLevel: 'info', banner: { js: '// Generated from src/assetCi.ts by npm run build:asset-action.' },
+};
 const editorBundles = [...binaryAssetEditors, ...assetTools].map(name => ({
     ...wizardOptions, entryPoints: [`src/${name}.ts`], outfile: `dist/${name}.js`,
     banner: name === 'placementCapture' ? options.banner : wizardOptions.banner,
     external: ['vscode', './audioEditor.js', './yptEditor.js', './gxt2Editor.js'],
 }));
-const bundles = [options, ...editorBundles, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, profilerWebviewOptions, stateBagWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
+const bundles = [options, ...editorBundles, assetCiOptions, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, profilerWebviewOptions, stateBagWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
     utilitiesOptions, utilitiesWebviewOptions, assetOptions, assetWebviewOptions, mapOptions, mapManifestOptions, mapWebviewOptions, modelOptions, modelWebviewOptions, animOptions, animWebviewOptions, ymtOptions, audioOptions, textureOptions, textureWebviewOptions, dataChecksOptions, reportWebviewOptions, assistantOptions, mcpOptions];
 
-if (process.argv.includes('--watch')) {
+if (process.argv.includes('--update-asset-action')) {
+    await build(assetCiOptions);
+    await copyFile(assetCiOptions.outfile, 'actions/asset-check/assetCi.cjs');
+} else if (process.argv.includes('--watch')) {
     const contexts = await Promise.all(bundles.map((options) => context(options)));
     await Promise.all(contexts.map((ctx) => ctx.watch()));
 } else {

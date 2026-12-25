@@ -18,7 +18,8 @@ export interface EditionSelection {
     streamFolder: StreamFolder | null;
     streamStatus: 'dedicated' | 'fallback' | 'none' | 'unknown';
 }
-export interface AssetIssue { severity: 'warning' | 'info'; message: string; assetId?: string; sourceId?: string; source?: string; path?: string }
+export interface AssetIssue { severity: 'warning' | 'info'; message: string; assetId?: string; sourceId?: string; source?: string; path?: string;
+    vehicle?: { metadata: string; model: string; dictionary: string } }
 export interface AssetEntry { id: string; path: string; name: string; category: AssetCategory; extension: string; size: number; hash?: number; format: string; issues: string[] }
 export interface AssetReferenceView { id: string; kind: string; name: string; source: string; resolved: boolean; targets: { id: string; path: string }[]; targetCount: number; note?: string }
 export interface AssetView extends EditionSelection {

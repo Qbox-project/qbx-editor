@@ -196,6 +196,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             (await import('./placementCapture.js')).installPlacementCompanion(context.extensionUri)),
         vscode.commands.registerCommand('qbxLua.openStateBagExplorer', async () =>
             (await import('./stateBagExplorer.js')).openStateBagExplorer(resourceControls.resourceIndex)),
+        vscode.commands.registerCommand('qbxLua.setUpAssetPrChecks', async (uri?: unknown) =>
+            (await import('./assetCiSetup.js')).setUpAssetChecks(context.extensionUri, uri instanceof vscode.Uri ? uri : undefined)),
         vscode.commands.registerCommand('qbxLua.showLocaleMatrix', async (uri?: unknown) => (await dataCheckController())?.showLocales(uri)),
         restoresTab('qbxLua.dataChecks', async () => { const checks = await dataCheckController(); return checks && { restore: (panel: vscode.WebviewPanel) => checks.restoreChecks(panel) }; }),
         restoresTab('qbxLua.localeMatrix', async () => { const checks = await dataCheckController(); return checks && { restore: (panel: vscode.WebviewPanel) => checks.restoreLocales(panel) }; }),

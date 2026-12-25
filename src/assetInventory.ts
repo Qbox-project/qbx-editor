@@ -57,6 +57,43 @@ export async function readAssetBytes(root: string, relative: string, limit: numb
     } finally { await handle.close(); }
 }
 export interface AssetInventory { root: string; entries: AssetEntry[]; files: Set<string>; directories: Set<string>; streamDirectories: StreamDirectories; issues: AssetIssue[]; notes: string[]; incomplete: boolean; skippedDirectories: string[]; matchingBudget: number }
+export function newAssetInventory(root: string, streamDirectories: StreamDirectories): AssetInventory {
+    return { root, entries: [], files: new Set(), directories: new Set(['']), streamDirectories,
+        issues: [], notes: [], incomplete: false, skippedDirectories: [], matchingBudget: 32_000_000 };
+}
+export function assetFileType(filename: string) {
+    const extension = (/(?:\.dat\d+\.rel|\.ymf\.xml)$/i.exec(filename)?.[0] ?? path.extname(filename)).toLowerCase();
+    const category = extension.startsWith('.dat') && (extension === '.dat' || extension.endsWith('.rel')) ? 'audio' : TYPES[extension];
+    return category ? { extension, category } : undefined;
+}
+export async function inspectInventoryFile(inventory: AssetInventory, relative: string, size: number,
+    type: { extension: string; category: AssetCategory }, readHeader: (length: number) => Promise<Buffer>): Promise<void> {
+    const { extension, category } = type;
+    let format = extension.slice(1).toUpperCase();
+    if (extension === '.dat') {
+        const header = await readHeader(8);
+        if (header.length !== 8 || !isAudioRelFamily(header.readUInt32LE(0))) { return; }
+        const dataLength = header.readUInt32LE(4);
+        if (dataLength < 4 || dataLength + 28 > size) { return; }
+        format = `DAT${header.readUInt32LE(0)} REL`;
+    }
+    const name = path.posix.basename(relative).slice(0, -extension.length);
+    const entry: AssetEntry = { id: String(inventory.entries.length), path: relative, name,
+        category, extension, size, hash: /^[\x00-\x7f]*$/.test(name) ? assetHash(name) : undefined, format, issues: [] };
+    if (!size) { entry.issues.push('File is empty.'); }
+    if ((extension.startsWith('.y') && extension !== '.ymf.xml') || extension === '.dds') {
+        const header = await readHeader(160);
+        if (extension === '.dds') {
+            if (header.length < 128 || header.toString('latin1', 0, 4) !== 'DDS ' || header.readUInt32LE(4) !== 124 || header.readUInt32LE(76) !== 32) { entry.issues.push('Invalid or truncated DDS header.'); }
+        } else {
+            const info = inspectResourceHeader(header, extension);
+            entry.format = info.container + (info.version !== undefined ? ` v${info.version}` : '');
+            if (info.container === 'Unrecognized') { entry.issues.push('Unknown container header; format validation is unavailable.'); }
+            if (info.container === 'RSC7' && (!info.systemBytes || (info.systemBytes + (info.graphicsBytes ?? 0)) > 128 * 1024 * 1024)) { entry.issues.push('Resource pages are empty or exceed the bounded inspection limit.'); }
+        }
+    }
+    inventory.entries.push(entry);
+}
 async function directoryPresence(filename: string): Promise<StreamDirectories['stream']> {
     try { return (await fs.stat(filename)).isDirectory() ? 'present' : 'absent'; }
     catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'unknown'; }
@@ -66,8 +103,7 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
     if (!(await fs.stat(canonical)).isDirectory()) { throw new Error('Choose an existing resource directory.'); }
     // Directory existence selects the edition even when enumeration stops before reaching it.
     const [stream, enhanced] = await Promise.all(['stream', 'stream_enhanced'].map(name => directoryPresence(path.join(canonical, name))));
-    const result: AssetInventory = { root: canonical, entries: [], files: new Set(), directories: new Set(['']), streamDirectories: { stream, stream_enhanced: enhanced },
-        issues: [], notes: [], incomplete: false, skippedDirectories: [], matchingBudget: 32_000_000 };
+    const result = newAssetInventory(canonical, { stream, stream_enhanced: enhanced });
     const queue = [{ relative: '', depth: 0 }];
     let visited = 0, links = 0;
     while (queue.length && isCurrent()) {
@@ -94,39 +130,14 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
                 queue.push({ relative, depth: current.depth + 1 });
             } else if (child.isFile()) {
                 result.files.add(relative);
-                const suffix = /(?:\.dat\d+\.rel|\.ymf\.xml)$/i.exec(child.name)?.[0] ?? path.extname(child.name);
-                const extension = suffix.toLowerCase();
-                const category = extension.startsWith('.dat') && (extension === '.dat' || extension.endsWith('.rel')) ? 'audio' : TYPES[extension];
-                if (!category) { continue; }
+                const type = assetFileType(child.name);
+                if (!type) { continue; }
                 try {
                     const filename = await fs.realpath(path.join(canonical, relative));
                     if (!assetContained(canonical, filename)) { result.incomplete = true; continue; }
                     const stat = await fs.stat(filename);
                     if (!stat.isFile()) { result.incomplete = true; continue; }
-                    let format = extension.slice(1).toUpperCase();
-                    if (extension === '.dat') {
-                        const header = await readAssetBytes(canonical, relative, 8, true);
-                        if (header.length !== 8 || !isAudioRelFamily(header.readUInt32LE(0))) { continue; }
-                        const dataLength = header.readUInt32LE(4);
-                        if (dataLength < 4 || dataLength + 28 > stat.size) { continue; }
-                        format = `DAT${header.readUInt32LE(0)} REL`;
-                    }
-                    const name = child.name.slice(0, -extension.length);
-                    const entry: AssetEntry = { id: String(result.entries.length), path: relative, name,
-                        category, extension, size: stat.size, hash: /^[\x00-\x7f]*$/.test(name) ? assetHash(name) : undefined, format, issues: [] };
-                    if (!stat.size) { entry.issues.push('File is empty.'); }
-                    if ((extension.startsWith('.y') && extension !== '.ymf.xml') || extension === '.dds') {
-                        const header = await readAssetBytes(canonical, relative, 160, true);
-                        if (extension === '.dds') {
-                            if (header.length < 128 || header.toString('latin1', 0, 4) !== 'DDS ' || header.readUInt32LE(4) !== 124 || header.readUInt32LE(76) !== 32) { entry.issues.push('Invalid or truncated DDS header.'); }
-                        } else {
-                            const info = inspectResourceHeader(header, extension);
-                            entry.format = info.container + (info.version !== undefined ? ` v${info.version}` : '');
-                            if (info.container === 'Unrecognized') { entry.issues.push('Unknown container header; format validation is unavailable.'); }
-                            if (info.container === 'RSC7' && (!info.systemBytes || (info.systemBytes + (info.graphicsBytes ?? 0)) > 128 * 1024 * 1024)) { entry.issues.push('Resource pages are empty or exceed the bounded inspection limit.'); }
-                        }
-                    }
-                    result.entries.push(entry);
+                    await inspectInventoryFile(result, relative, stat.size, type, length => readAssetBytes(canonical, relative, length, true));
                 } catch (error) {
                     result.issues.push({ severity: 'warning', path: relative, message: `Could not inspect ${relative}: ${error instanceof Error ? error.message : String(error)}` });
                 }
@@ -138,6 +149,10 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
     if (result.incomplete) { result.notes.push('Inventory is partial: at most 5,000 files, 20,000 entries and 20 directory levels are scanned. Unmatched declarations cannot be confirmed missing.'); }
     if (links) { result.notes.push(`${links} symbolic links were skipped; their contents are not checked.`); result.incomplete = true; }
     result.notes.push('Checks cover this resource only. Game archives and other resources are not searched. Binary header checks do not validate complete models or map payloads.');
+    finishAssetInventory(result);
+    return result;
+}
+export function finishAssetInventory(result: AssetInventory): void {
     const streamed = new Map<string, AssetEntry[]>();
     for (const entry of result.entries) {
         for (const message of entry.issues) { result.issues.push({ severity: message.startsWith('Unknown') ? 'info' : 'warning', message: `${entry.path}: ${message}`, assetId: entry.id }); }
@@ -151,7 +166,6 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
     for (const entries of streamed.values()) {
         if (entries.length > 1) { for (const entry of entries) { result.issues.push({ severity: 'warning', assetId: entry.id, message: `Duplicate streamed asset name: ${entry.path} (${entries.length} files).` }); } }
     }
-    return result;
 }
 // FiveM path globs: '*' and '?' stay within a folder; '**/' also matches zero folders. Brackets are literal.
 export function assetGlobMatches(pattern: string, filename: string): boolean {
@@ -180,7 +194,7 @@ export function assetGlobMatches(pattern: string, filename: string): boolean {
     return previous[filename.length] === 1;
 }
 type DeclarationInventory = Pick<AssetInventory, 'files' | 'directories' | 'incomplete' | 'skippedDirectories' | 'matchingBudget'>;
-export function declarationTargets(declaration: AssetDeclaration, inventory: DeclarationInventory): { matches: string[]; note?: string; missing?: boolean; unverified?: boolean } {
+export function declarationTargets(declaration: AssetDeclaration, inventory: DeclarationInventory): { matches: string[]; note?: string; missing?: boolean; unverified?: boolean; truncated?: boolean } {
     const value = declaration.value.replace(/\\/g, '/');
     if (value.startsWith('@')) { return { matches: [], note: 'Reference to another resource; not checked by this resource scan.' }; }
     if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) { return { matches: [], note: 'External URI; not checked by the local inventory.' }; }
@@ -191,8 +205,8 @@ export function declarationTargets(declaration: AssetDeclaration, inventory: Dec
     const compiled = compiledAudioPath(declaration.dataType, pattern);
     if (!compiled) { return result; }
     const rel = matchDeclarationPath(compiled, candidates, inventory);
-    if (!result.matches.length) { return rel.missing && result.unverified ? result : rel; }
-    return { ...result, matches: [...result.matches, ...rel.matches] };
+    if (!result.matches.length) { return { ...(rel.missing && result.unverified ? result : rel), truncated: result.truncated || rel.truncated }; }
+    return { ...result, matches: [...result.matches, ...rel.matches], truncated: result.truncated || rel.truncated };
 }
 function matchDeclarationPath(pattern: string, candidates: Set<string>, inventory: DeclarationInventory) {
     const comparison = (value: string): string => process.platform === 'win32' ? value.toLowerCase() : value;
@@ -201,6 +215,7 @@ function matchDeclarationPath(pattern: string, candidates: Set<string>, inventor
     let incomplete = inventory.incomplete || inventory.skippedDirectories.some((directory) => matchPattern === comparison(directory) || matchPattern.startsWith(comparison(directory) + '/')
         || (/[?*]/.test(pattern) && comparison(directory).startsWith(fixedPrefix)));
     const matches: string[] = [];
+    let truncated = false;
     if (!/[?*]/.test(pattern)) {
         if (candidates.has(pattern)) { matches.push(pattern); }
         else if (process.platform === 'win32') { const actual = [...candidates].find((candidate) => comparison(candidate) === matchPattern); if (actual) { matches.push(actual); } }
@@ -210,12 +225,12 @@ function matchDeclarationPath(pattern: string, candidates: Set<string>, inventor
             const matchFilename = comparison(filename);
             if (!matchFilename.startsWith(fixedPrefix)) { continue; }
             const cost = pattern.length * filename.length;
-            if (cost > 1_000_000 || cost > inventory.matchingBudget) { incomplete = true; break; }
+            if (cost > 1_000_000 || cost > inventory.matchingBudget || pattern.length > 4096 || filename.length > 4096) { incomplete = true; truncated = true; break; }
             inventory.matchingBudget -= cost;
             if (assetGlobMatches(matchPattern, matchFilename)) { matches.push(filename); }
         }
     }
-    return { matches, missing: !matches.length && !incomplete, unverified: !matches.length && incomplete,
+    return { matches, missing: !matches.length && !incomplete, unverified: !matches.length && incomplete, truncated,
         note: !matches.length && incomplete ? 'Not found within scan coverage or matching budget; existence is unverified.'
             : !/[?*]/.test(pattern) && matches.length && matches[0] !== pattern ? 'Filename casing differs; use the exact on-disk spelling for Linux servers.' : undefined };
 }

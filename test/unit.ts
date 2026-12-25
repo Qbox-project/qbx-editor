@@ -12,6 +12,8 @@ import { runNuiScenarioTests } from './suite/nuiScenario';
 import { runResourceLuaSourcesTests } from './suite/resourceLuaSources';
 import { runResourceApiTests } from './suite/resourceApi';
 import { runStateBagIndexTests } from './suite/stateBagIndex';
+import { runAssetCiTests } from './suite/assetCi';
+import { runAssetCiInstallTests } from './suite/assetCiInstall';
 import { runAwcFormatTests } from './suite/awcFormat';
 import { runAwcWriteTests } from './suite/awcWrite';
 import { runGxt2FormatTests } from './suite/gxt2Format';
@@ -48,6 +50,8 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['Saved resource Lua sources and script sides', async () => runResourceLuaSourcesTests()],
     ['Resource API changes and affected Lua calls', async () => runResourceApiTests()],
     ['State bag keys, operations and replication', async () => runStateBagIndexTests()],
+    ['Pull request asset checks and GitHub annotations', async () => runAssetCiTests()],
+    ['Installing the pull request workflow', async () => runAssetCiInstallTests()],
     ['Lua utility calculations and conversion', runLuaUtilitiesCoreTests],
     ['Asset formats, texture decoding and bounded inventory', runAssetTests],
     ['Edition-specific streamed assets and vehicle texture checks', async () => runAssetEditionTests()],

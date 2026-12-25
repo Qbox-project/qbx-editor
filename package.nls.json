@@ -23,6 +23,7 @@
   "command.openPlacementCapture.title": "Open Placement Capture",
   "command.installPlacementCompanion.title": "Install Placement Companion",
   "command.openStateBagExplorer.title": "Open State Bag Explorer",
+  "command.setUpAssetPrChecks.title": "Set Up Pull Request Asset Checks",
   "command.replayNuiScenario.title": "Replay NUI Scenario",
   "command.traceSound.title": "Trace Sound",
   "command.workspaceHealth.title": "Workspace Health",

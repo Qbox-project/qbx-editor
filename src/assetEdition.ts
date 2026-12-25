@@ -103,7 +103,7 @@ export function editionInventory(inventory: AssetInventory, edition: AssetEditio
                 message = `${evidence} No local match in ${folder}. Verify whether the base game or another resource supplies this dictionary.`;
             }
             const metadataId = byPath.get(dependency.metadata)?.id;
-            issues.push({ severity: complete && elsewhere && dependency.declared ? 'warning' : 'info', message,
+            issues.push({ severity: complete && elsewhere && dependency.declared ? 'warning' : 'info', message, vehicle: dependency,
                 assetId: byPath.get(model)?.id ?? (metadataId && ids.has(metadataId) ? metadataId : undefined) });
         }
     }

@@ -37,6 +37,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     ] },
     { label: 'Checks', tools: [
         { label: 'Check Resource API Changes', command: 'qbxLua.checkResourceApiChanges', icon: 'references', detail: 'Compare exports and events with Git HEAD and open affected Lua calls.', trusted: true },
+        { label: 'Set Up Pull Request Asset Checks', command: 'qbxLua.setUpAssetPrChecks', icon: 'git-pull-request', detail: 'Install the Enhanced and Legacy checks in a repository’s GitHub Actions workflow.', trusted: true },
         { label: 'Workspace Health', command: 'qbxLua.workspaceHealth', icon: 'pulse', detail: 'Duplicate resource names and unresolved dependencies.' },
         { label: 'Check Resource Data', command: 'qbxLua.checkResourceData', icon: 'checklist', detail: 'Vehicle and weapon metadata, data files, streamed assets that collide or are too large, and Asset Escrow.' },
         { label: 'Show Locale Matrix', command: 'qbxLua.showLocaleMatrix', icon: 'globe', detail: 'Which translations each language of a resource is missing.' },

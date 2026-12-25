@@ -10,7 +10,8 @@ const MAX_FILES = 64;
 const MAX_PAIRS = 4096;
 
 /** Read the explicit model/dictionary fields from a single vehicle Item. Never infer a dictionary from its model's filename. */
-export async function vehicleTextureDependencies(inventory: AssetInventory, declared: ReadonlySet<string>, isCurrent: () => boolean): Promise<VehicleTextureCheck> {
+export async function vehicleTextureDependencies(inventory: AssetInventory, declared: ReadonlySet<string>, isCurrent: () => boolean,
+    readFile = (file: string, limit: number) => readAssetBytes(inventory.root, file, limit)): Promise<VehicleTextureCheck> {
     const dependencies: VehicleTextureDependency[] = [], notes: string[] = [];
     // Prioritize manifest-backed XML, including declarations using unconventional filenames.
     const files = new Set([...declared].filter(file => inventory.files.has(file)));
@@ -26,7 +27,7 @@ export async function vehicleTextureDependencies(inventory: AssetInventory, decl
             continue;
         }
         try {
-            const bytes = await readAssetBytes(inventory.root, file, Math.min(remaining, MAX_FILE_BYTES));
+            const bytes = await readFile(file, Math.min(remaining, MAX_FILE_BYTES));
             remaining -= bytes.length;
             const root = parseXml(bytes.toString('utf8'));
             const data = root.name === 'CVehicleModelInfo__InitDataList' ? root.children.find(child => child.name === 'InitDatas') : undefined;

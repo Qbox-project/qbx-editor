@@ -384,6 +384,12 @@
         "icon": "$(list-tree)"
       },
       {
+        "command": "qbxLua.setUpAssetPrChecks",
+        "title": "%command.setUpAssetPrChecks.title%",
+        "category": "FiveM",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
         "command": "qbxLua.checkResourceData",
         "title": "%command.checkResourceData.title%",
         "category": "FiveM",
@@ -1453,6 +1459,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:asset-action": "node scripts/build.mjs --update-asset-action",
+    "check:assets": "node dist/assetCi.js",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
     "server": "node scripts/copy-server.mjs",

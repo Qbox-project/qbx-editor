@@ -46,6 +46,7 @@ The language server is included. You can work on a single resource or an entire
 | Resource API changes | Compare saved exports and events with Git HEAD and open the Lua calls affected by a change. |
 | Placement capture | Record a heading or polygon in game, preview the coordinates and insert them into Lua. |
 | State Bag Explorer | Find which scripts read, write or handle a state key and inspect its replication settings. |
+| Pull request asset checks | Annotate new Enhanced and Legacy asset warnings in GitHub Actions. |
 | NUI preview | Preview a local built UI, send JSON messages, mock callback responses and open Lua handlers. |
 | Resource control | Restart the resource of the file you are editing with one shortcut; start, stop, ensure and refresh from menus. |
 | Runtime log viewer | Follow a server log with errors and warnings coloured, filter recent output and open Lua stack traces in the editor, also from the terminal. |
@@ -369,6 +370,18 @@ Place the cursor in a Lua file and run **FiveM: Open Placement Capture**. If the
 Run **FiveM: Open State Bag Explorer** from the Command Palette, or right-click a state key in Lua to open it directly. Search a key such as `isLoggedIn` to find reads, writes and change handlers across saved resource scripts. Each reference shows its resource, client or server context, bag scope and replication setting when applicable. Select a reference to open the corresponding source.
 
 The explorer also lists dynamic keys and wildcard handlers. These let you inspect a computed key or a handler registered for every key without attributing it to a particular literal.
+
+## Check assets in pull requests
+
+In a trusted workspace run **FiveM: Set Up Pull Request Asset Checks** and select your Git repository. Commit the generated `.github/actions/fivem-assets/` directory and `.github/workflows/fivem-assets.yml`. On each pull request, the workflow compares the proposed merge with the base commit and reports new actionable warnings for Enhanced and Legacy separately. A finding links to its asset or manifest declaration when a line is available.
+
+Use the installed checker locally to compare two commits, or omit `--head` to check your saved working tree:
+
+```sh
+node .github/actions/fivem-assets/assetCi.cjs --root . --base origin/main --head HEAD
+```
+
+Both revisions must be available locally. Use `--format json` for machine-readable results. Exit code 0 means no new warnings, 1 means new actionable warnings, and 2 means the comparison could not be completed.
 
 ## Preview a NUI interface
 

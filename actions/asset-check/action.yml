@@ -1,0 +1,22 @@
+name: FiveM asset checks
+description: Report new Enhanced and Legacy resource asset warnings in a pull request.
+inputs:
+  base:
+    description: Base commit available in the checkout
+    required: true
+  head:
+    description: Revision to compare against the base
+    default: HEAD
+  root:
+    description: Top directory of the Git working tree containing the resources
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Check Enhanced and Legacy resources
+      shell: bash
+      env:
+        ASSET_BASE: ${{ inputs.base }}
+        ASSET_HEAD: ${{ inputs.head }}
+        ASSET_ROOT: ${{ inputs.root }}
+      run: node "$GITHUB_ACTION_PATH/assetCi.cjs" --root "$ASSET_ROOT" --base "$ASSET_BASE" --head "$ASSET_HEAD" --format github
