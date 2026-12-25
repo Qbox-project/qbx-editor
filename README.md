@@ -374,6 +374,12 @@ run **FiveM: Browse Resource Assets** from the Command Palette. Search its asset
 inventory, select a file for format information and supported previews, and open
 the Lua or manifest locations that refer to it. Refresh after changing files.
 
+Choose **Enhanced** or **Legacy** to see which streamed files that edition loads.
+Enhanced selects the entire `stream_enhanced` directory when it exists and falls
+back to `stream` when it is absent. Legacy selects `stream`. Under **Health checks**,
+look for vehicle models whose declared texture dictionary is available only in the
+other edition.
+
 Supported previews include common browser media, DDS textures and supported
 Legacy/Gen9 RSC7 YTD texture dictionaries. Texture and mip choices decode only the
 selected image. Other GTA containers show available metadata; unsupported or

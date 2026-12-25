@@ -35,6 +35,10 @@ Cube maps, texture arrays, volumes, unsupported tiled layouts, signed BC4/BC5, B
 
 ## References and health checks
 
+The edition selector starts on **Enhanced** and remembers your choice. Switching editions changes the inventory, reference matches, and health checks together. Files outside the two stream directories remain available in either view. Enhanced uses an existing `stream_enhanced` even when it is empty. Remove the empty directory if you intend Enhanced to fall back to `stream`. [FiveM edition differences](https://docs.fivem.net/docs/developers/legacy-vs-enhanced/)
+
+For example, if `vehicles.meta` pairs model `fleetvan` with `txdName` `fleet_shared`, and Enhanced has the model while only Legacy has `fleet_shared.ytd`, the check names the dictionary and its Legacy path. A dictionary supplied by the base game or another resource can also satisfy the reference, so a local miss alone is informational.
+
 **References** combines literal manifest declarations with known Lua model, texture dictionary, texture, particle and audio-bank native arguments. It supports literal names, known hash wrappers, FiveM backtick hashes and numeric hashes where the source analysis can prove the native call. Source buttons open the exact declaration or native argument, including the language server's unsaved Lua/manifest view.
 
 Manifest file patterns are compared with the local inventory. `*` and `?` match inside one directory; `**/` includes nested directories and can match no directory. Brackets in names such as `[cars]` are literal. `AUDIO_WAVEPACK` declarations match directories. Other-resource paths and external URLs are shown as unchecked. A found texture dictionary does not prove it contains the texture named by `DrawSprite`; inspect its texture list to verify that name.

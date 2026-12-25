@@ -18,6 +18,7 @@ import { runAwcHostTests } from './awcHost';
 import { runAssetDefinitionHostTests } from './assetDefinitionHost';
 import { runAssetDefinitionIndexTests } from './assetDefinitionIndex';
 import { runAssetGitDiffHostTests } from './assetGitDiffHost';
+import { runAssetEditionHostTests } from './assetEditionHost';
 import { runGxt2HostTests } from './gxt2Host';
 import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
@@ -74,6 +75,7 @@ const tests: Test[] = [
     ['Lua utility calculations, conversion and editor insertion', runLuaUtilitiesTests],
     ['Structured assistant tools and editor API', () => runAssistantToolsTests({ packaged: false })],
     ['Asset browser resource lifecycle and real editor rendering', runAssetHostTests],
+    ['Development tools: Enhanced and Legacy streamed assets', runAssetEditionHostTests],
     ['Map and model viewers in real editor tabs', runViewerHostTests],
     ['YMT viewer file associations, XML preview and editing', runYmtHostTest],
     ['Map manifest viewer file associations, tables and refresh', runMapManifestHostTest],

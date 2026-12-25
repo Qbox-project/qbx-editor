@@ -11,10 +11,17 @@ export interface ResourceAssets {
 }
 export type AssetRequest = (method: 'qbx/resourceAssets', params: { uri: string }) => Promise<unknown>;
 export type AssetCategory = 'texture' | 'model' | 'map' | 'image' | 'audio' | 'video' | 'metadata' | 'other';
-export interface AssetIssue { severity: 'warning' | 'info'; message: string; assetId?: string; sourceId?: string; source?: string }
+export type AssetEdition = 'enhanced' | 'legacy';
+export type StreamFolder = 'stream' | 'stream_enhanced';
+export interface EditionSelection {
+    edition: AssetEdition;
+    streamFolder: StreamFolder | null;
+    streamStatus: 'dedicated' | 'fallback' | 'none' | 'unknown';
+}
+export interface AssetIssue { severity: 'warning' | 'info'; message: string; assetId?: string; sourceId?: string; source?: string; path?: string }
 export interface AssetEntry { id: string; path: string; name: string; category: AssetCategory; extension: string; size: number; hash?: number; format: string; issues: string[] }
 export interface AssetReferenceView { id: string; kind: string; name: string; source: string; resolved: boolean; targets: { id: string; path: string }[]; targetCount: number; note?: string }
-export interface AssetView {
+export interface AssetView extends EditionSelection {
     snapshotId: string; resource: { name: string; path: string }; entries: AssetEntry[]; references: AssetReferenceView[];
     issues: AssetIssue[]; notes: string[]; totalBytes: number;
 }
@@ -33,6 +40,7 @@ export type AssetMessage = { type: 'loading' } | { type: 'state'; data: AssetVie
     | { type: 'referenceMatches'; requestId: number; assetId: string; ids: string[]; incomplete: boolean }
     | { type: 'error'; requestId?: number; message: string };
 export type AssetAction = { type: 'ready' | 'choose' | 'refresh' } | { type: 'loaded'; snapshotId: string } | { type: 'detail' | 'findReferences'; id: string; requestId: number }
+    | { type: 'setEdition'; edition: AssetEdition; snapshotId: string }
     | { type: 'texture'; id: string; textureId: number; mip: number; requestId: number }
     | { type: 'openAsset' | 'openSource' | 'copyName' | 'copyHash'; id: string }
     | { type: 'savePng'; id: string; name: string; data: string };

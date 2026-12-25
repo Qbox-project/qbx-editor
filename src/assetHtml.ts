@@ -10,7 +10,10 @@ export function getAssetHtml(scriptUri: string, nonce: string): string {
 .asset-heading h1 { overflow-wrap:anywhere; }
 .resource-path { font:11px/1.5 var(--vscode-editor-font-family,monospace); color:var(--vscode-descriptionForeground,#aaa); overflow-wrap:anywhere; margin:0 0 12px; }
 .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-.toolbar select { margin-left:auto; }
+.toolbar #mode { margin-left:auto; }
+.edition-label { font-size:12px; }
+.stream-summary { margin:10px 0 0; font-size:12px; overflow-wrap:anywhere; }
+.stream-note { color:var(--vscode-descriptionForeground,#aaa); }
 .counts { font-size:11px; color:var(--vscode-descriptionForeground,#aaa); margin:10px 0 0; }
 .asset-tools { display:flex; gap:8px; padding:10px 12px; }
 .asset-tools input { width:100%; }
@@ -54,7 +57,12 @@ export function getAssetHtml(scriptUri: string, nonce: string): string {
 #error { margin:0; border-radius:0; }
 #loading { padding:10px 24px; color:var(--vscode-descriptionForeground,#aaa); font-size:12px; }
 @media(max-width:650px) { .asset-tools { flex-wrap:wrap; } .asset-tools select { max-width:none; width:100%; } .report { padding:16px; } .asset-heading h1 { font-size:19px; } }
-</style></head><body><div class="app"><header><div class="eyebrow">Qbox Lua / Assets</div><div class="asset-heading"><h1 id="resource-name">Resource assets</h1><button id="refresh" disabled>Refresh</button></div><p id="resource-path" class="resource-path">Choose a resource to inspect its assets.</p><div class="toolbar"><button id="choose">Choose resource…</button><select id="mode" aria-label="Asset browser view"><option value="assets">Assets</option><option value="references">References</option><option value="health">Health checks</option></select></div><p id="counts" class="counts">Inventory and local source references</p></header>
+</style></head><body><div class="app"><header><div class="eyebrow">Qbox Lua / Assets</div><div class="asset-heading"><h1 id="resource-name">Resource assets</h1><button id="refresh" disabled>Refresh</button></div><p id="resource-path" class="resource-path">Choose a resource to inspect its assets.</p>
+<div class="toolbar"><button id="choose">Choose resource…</button><label class="edition-label" for="edition">Edition</label>
+<select id="edition" disabled><option value="enhanced">Enhanced</option><option value="legacy">Legacy</option></select>
+<select id="mode" aria-label="Asset browser view"><option value="assets">Assets</option><option value="references">References</option><option value="health">Health checks</option></select></div>
+<p id="stream-summary" class="stream-summary" hidden>Active stream folder <code id="stream-folder"></code> <span id="stream-note" class="stream-note"></span></p>
+<p class="counts" id="inventory-summary" hidden><span id="counts"></span> · <button id="show-warnings" class="source-button" title="Show warnings in Health checks"></button></p></header>
 <div id="loading" role="status">Loading resource assets…</div><div id="error" class="notice" role="alert" hidden></div>
 <main id="workspace" class="workspace" hidden><section class="results-pane" aria-label="Asset files"><div class="asset-tools"><input id="search" type="search" maxlength="256" aria-label="Search assets" placeholder="Name, path, hash…"><select id="category" aria-label="Asset type"><option value="all">All types</option><option value="texture">YTD / DDS</option><option value="model">Models</option><option value="map">Maps / particles</option><option value="image">Images</option><option value="audio">Audio</option><option value="video">Video</option><option value="metadata">Metadata</option><option value="other">Other</option></select></div><div class="results-heading"><span id="result-count">0 assets</span></div><ul id="results" role="listbox" aria-label="Assets"></ul><nav class="pagination" aria-label="Asset pages"><button id="previous" disabled>Previous</button><span id="page-range">0</span><button id="next" disabled>Next</button></nav></section>
 <section class="detail-pane" aria-label="Asset details"><div id="empty" class="empty"><h2>Select an asset</h2><p>Inspect textures, media, metadata and their local source references.</p></div><div id="detail" hidden><h2 id="detail-title" class="asset-title"></h2><div class="asset-actions"><button id="open-asset">Open file</button><button id="copy-name">Copy name</button><button id="copy-hash">Copy hash</button><button id="find-references">Show references</button></div><dl id="metadata" class="metadata"></dl><ul id="detail-notes" class="notes"></ul>

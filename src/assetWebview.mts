@@ -27,6 +27,7 @@ let referenceFocus: { assetId: string; path: string; ids?: Set<string>; incomple
 let pixels: { data: Uint8Array; width: number; height: number } | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const search = element<HTMLInputElement>('search'), category = element<HTMLSelectElement>('category'), mode = element<HTMLSelectElement>('mode');
+const edition = element<HTMLSelectElement>('edition');
 const textureSelect = element<HTMLSelectElement>('textures'), mipSelect = element<HTMLSelectElement>('mip');
 function save(): void { vscode.setState({ ...state }); }
 function tokens(value: string): string[] { return value.trim().toLowerCase().split(/\s+/).filter(Boolean); }
@@ -34,6 +35,22 @@ function matches(text: string, query: string[]): boolean { const lower = text.to
 function error(message: string): void { element('error').textContent = message; element('error').hidden = !message; }
 function status(message: string): void { element('status').textContent = message; }
 function bytes(value: number): string { return value < 1024 ? `${value} B` : value < 1024 * 1024 ? `${(value / 1024).toFixed(1)} KiB` : `${(value / 1024 / 1024).toFixed(1)} MiB`; }
+function renderInventorySummary(data: AssetView): void {
+    edition.value = data.edition;
+    edition.disabled = false;
+    element('stream-folder').textContent = data.streamFolder ? data.streamFolder + '/' : data.streamStatus === 'unknown' ? 'Unverified' : 'None';
+    const streamNote = data.streamStatus === 'unknown' ? 'The scan could not verify the active stream folder.'
+        : data.streamStatus === 'fallback' ? 'Enhanced uses stream/ because stream_enhanced/ is absent.'
+        : data.edition === 'legacy' ? 'Legacy excludes stream_enhanced/.'
+        : data.streamFolder === 'stream_enhanced' ? 'Enhanced excludes stream/ when stream_enhanced/ exists.' : '';
+    element('stream-note').textContent = streamNote;
+    element('stream-summary').hidden = false;
+    const name = data.edition === 'enhanced' ? 'Enhanced' : 'Legacy';
+    element('counts').textContent = `${data.entries.length.toLocaleString()} assets for ${name} · ${bytes(data.totalBytes)} · ${data.references.length.toLocaleString()} source references`;
+    const warnings = data.issues.filter(issue => issue.severity === 'warning').length;
+    element('show-warnings').textContent = `${warnings.toLocaleString()} ${warnings === 1 ? 'warning' : 'warnings'}`;
+    element('inventory-summary').hidden = false;
+}
 function action(type: 'openAsset' | 'copyName' | 'copyHash'): void { if (selected && view) { vscode.postMessage({ type, id: selected.id }); } }
 function sourceButton(id: string, label: string): HTMLButtonElement {
     const button = node('button', label); button.className = 'source-button';
@@ -177,7 +194,7 @@ function renderReport(): void {
     } else {
         for (const issue of issues.slice(state.reportOffset, state.reportOffset + 50)) {
             const li = node('li'); li.className = 'report-item'; const severity = node('span', issue.severity); severity.className = 'issue-level'; li.append(severity, node('span', issue.message));
-            if (issue.assetId) { const entry = view.entries.find((entry) => entry.id === issue.assetId); if (entry) { const links = node('div'); links.className = 'target-links'; links.append(targetButton(entry.id, 'Inspect asset')); li.append(links); } }
+            if (issue.assetId) { const entry = view.entries.find((entry) => entry.id === issue.assetId); if (entry) { const links = node('div'); links.className = 'target-links'; links.append(targetButton(entry.id, `Inspect ${entry.path}`)); li.append(links); } }
             if (issue.sourceId) { const links = node('div'); links.className = 'target-links'; links.append(sourceButton(issue.sourceId, issue.source ?? 'Open declaration')); li.append(links); }
             rows.push(li);
         }
@@ -212,15 +229,19 @@ window.addEventListener('message', (event: MessageEvent<AssetMessage>) => {
     if (message?.type === 'loading') {
         view = undefined; selected = undefined; detail = undefined; referenceFocus = undefined; ++sequence; detailRequest = pixelRequest = referenceRequest = sequence;
         clearPreview(); element('workspace').hidden = true; element('report').hidden = true; element('loading').hidden = false;
+        edition.disabled = true; element('stream-summary').hidden = true; element('inventory-summary').hidden = true;
         element<HTMLButtonElement>('refresh').disabled = true; error(''); status('Scanning selected resource…');
     } else if (message?.type === 'state') {
+        // The initial load and the webview's ready handshake can deliver the same snapshot.
+        if (view?.snapshotId === message.data.snapshotId) { return; }
         view = message.data; element('loading').hidden = true; element<HTMLButtonElement>('refresh').disabled = false; error('');
         if (state.resourcePath !== view.resource.path) { state.selectedPath = ''; state.referencePath = ''; state.offset = 0; state.reportOffset = 0; }
         state.resourcePath = view.resource.path;
         element('resource-name').textContent = view.resource.name; element('resource-path').textContent = view.resource.path;
-        element('counts').textContent = `${view.entries.length.toLocaleString()} assets · ${bytes(view.totalBytes)} · ${view.references.length.toLocaleString()} source references · ${view.issues.filter((issue) => issue.severity === 'warning').length} warnings`;
+        renderInventorySummary(view);
         element('note-list').replaceChildren(...view.notes.map((note) => node('li', note)));
-        selected = undefined; detail = undefined; element('detail').hidden = true; element('empty').hidden = false;
+        selected = undefined; detail = undefined; referenceFocus = undefined; detailRequest = pixelRequest = referenceRequest = ++sequence;
+        clearPreview(); element('detail').hidden = true; element('empty').hidden = false;
         element('empty').replaceChildren(node('h2', 'Select an asset'), node('p', 'Inspect textures, media, metadata and local source references.'));
         changeMode(); renderAssets();
         const restore = view.entries.find((entry) => entry.path === state.selectedPath); if (restore) { select(restore); }
@@ -236,6 +257,7 @@ window.addEventListener('message', (event: MessageEvent<AssetMessage>) => {
     else if (message?.type === 'pixels' && message.requestId === pixelRequest) { renderPixels(message.data); }
     else if (message?.type === 'error' && (message.requestId === undefined || message.requestId === detailRequest || message.requestId === pixelRequest || message.requestId === referenceRequest)) {
         element('loading').hidden = true; element<HTMLButtonElement>('refresh').disabled = false; error(message.message); status(message.message);
+        if (view) { edition.value = view.edition; edition.disabled = false; }
         if (message.requestId === detailRequest) { element('empty').replaceChildren(node('h2', 'Asset inspection unavailable'), node('p', message.message)); }
         if (message.requestId === referenceRequest && referenceFocus) { referenceFocus.ids = new Set(); referenceFocus.incomplete = true; renderReport(); }
     }
@@ -244,6 +266,16 @@ function applySearch(): void { if (timer) { clearTimeout(timer); timer = undefin
 search.value = state.query; category.value = state.category; mode.value = state.mode; element<HTMLInputElement>('report-search').value = state.reportQuery;
 search.addEventListener('input', () => { if (timer) { clearTimeout(timer); } timer = setTimeout(applySearch, 120); });
 search.addEventListener('keydown', (event) => { if (event.key === 'Enter') { applySearch(); } }); category.addEventListener('change', applySearch); mode.addEventListener('change', changeMode);
+edition.addEventListener('change', () => {
+    if (!view || (edition.value !== 'enhanced' && edition.value !== 'legacy') || view.edition === edition.value) { return; }
+    edition.disabled = true;
+    vscode.postMessage({ type: 'setEdition', edition: edition.value, snapshotId: view.snapshotId });
+});
+element('show-warnings').addEventListener('click', () => {
+    mode.value = 'health'; state.reportFilter = 'warning'; state.reportQuery = ''; state.reportOffset = 0;
+    element<HTMLInputElement>('report-search').value = ''; element<HTMLSelectElement>('report-filter').value = 'warning';
+    changeMode();
+});
 element('previous').addEventListener('click', () => { state.offset = Math.max(0, state.offset - 50); renderAssets(); });
 element('next').addEventListener('click', () => { state.offset += 50; renderAssets(); });
 element('report-search').addEventListener('input', () => { state.reportQuery = element<HTMLInputElement>('report-search').value.slice(0, 256); state.reportOffset = 0; renderReport(); });

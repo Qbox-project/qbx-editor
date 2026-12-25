@@ -5,11 +5,13 @@ import * as vscode from 'vscode';
 import { getAssetHtml } from './assetHtml';
 import { inspectResourceHeader, MAX_ASSET_BYTES, parseDds, parseYtd, textureMip, type TextureFile } from './assetFormats';
 import { assetContained, declarationTargets, inventoryAssets, readAssetBytes, referenceIdsForAsset, referenceTargets, type AssetInventory, type IndexedAssetReference } from './assetInventory';
+import { availableInEdition, editionInventory, selectStream, streamFiles } from './assetEdition';
+import { vehicleTextureDependencies } from './assetChecks';
 import { validResourceFileUri, validResourceLocation } from './resourceDetailsSession';
 import { openResourceSource } from './resourceNavigation';
 import type { Resource, ResourceIndex } from './resources';
 import type { ResourceLocation } from './resourceDetailsTypes';
-import type { AssetAction, AssetDetail, AssetEntry, AssetMessage, AssetRequest, AssetView, ResourceAssets } from './assetTypes';
+import type { AssetAction, AssetDetail, AssetEdition, AssetEntry, AssetIssue, AssetMessage, AssetReferenceView, AssetRequest, AssetView, ResourceAssets } from './assetTypes';
 
 function record(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function text(value: unknown, max = 32768): value is string { return typeof value === 'string' && value.length <= max; }
@@ -35,6 +37,8 @@ const MEDIA: Record<string, { mime: string; kind: 'image' | 'audio' | 'video' }>
 function displaySource(location: ResourceLocation): string { return `${vscode.workspace.asRelativePath(vscode.Uri.parse(location.uri), true)}:${location.range.start.line + 1}`; }
 export type AssetResourceIndex = Pick<ResourceIndex, 'ready' | 'onDidChange' | 'entries' | 'resolve'>;
 const ASSET_RESOURCE_KEY = 'qbxLua.assets.resource';
+const ASSET_EDITION_KEY = 'qbxLua.assets.edition';
+const EDITIONS = ['enhanced', 'legacy'] as const;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** A one megapixel preview is at most 4 MiB of pixels, which PNG and base64 do not double. */
 const PNG_BASE64_LIMIT = 8 * 1024 * 1024;
@@ -47,6 +51,8 @@ export class AssetController implements vscode.Disposable {
     private detailGeneration = 0;
     private resource: Resource | undefined;
     private inventory: AssetInventory | undefined;
+    private edition: AssetEdition;
+    private editions: Partial<Record<AssetEdition, AssetView>> = {};
     private view: AssetView | undefined;
     private snapshot: AssetMessage | undefined;
     private cached: { id: string; file: TextureFile } | undefined;
@@ -61,6 +67,7 @@ export class AssetController implements vscode.Disposable {
     readonly onDidLoad = this.loaded.event;
 
     constructor(private readonly extensionUri: vscode.Uri, private readonly request: AssetRequest, private readonly index: AssetResourceIndex, private readonly memento?: vscode.Memento) {
+        this.edition = memento?.get(ASSET_EDITION_KEY) === 'legacy' ? 'legacy' : 'enhanced';
         this.subscription = index.onDidChange(() => {
             if (this.resource && !index.entries.some((entry) => entry.folder.toString() === this.resource!.folder.toString())) {
                 this.reset(); this.resource = undefined;
@@ -128,49 +135,88 @@ export class AssetController implements vscode.Disposable {
             const inventory = await inventoryAssets(resource.folder.fsPath, () => this.current(generation));
             if (!this.current(generation)) { return; }
             let metadata: ResourceAssets | undefined;
-            const notes = [...inventory.notes];
             try {
                 const result = await this.request('qbx/resourceAssets', { uri: resource.folder.toString() });
                 if (!this.current(generation)) { return; }
                 if (!validResourceAssets(result) || vscode.Uri.parse(result.resource.uri).toString() !== resource.folder.toString()) { throw new Error('The language server returned an invalid asset reference snapshot.'); }
                 metadata = result;
-            } catch (error) { notes.push(`Source references unavailable: ${error instanceof Error ? error.message : String(error)}`); }
+            } catch (error) { inventory.notes.push(`Source references unavailable: ${error instanceof Error ? error.message : String(error)}`); }
             if (!this.current(generation)) { return; }
             const ids = new Map(inventory.entries.map((entry) => [entry.id, `${generation}:asset:${entry.id}`]));
-            for (const entry of inventory.entries) { entry.id = ids.get(entry.id)!; this.assets.set(entry.id, entry); }
+            for (const entry of inventory.entries) { entry.id = ids.get(entry.id)!; }
             for (const issue of inventory.issues) { if (issue.assetId) { issue.assetId = ids.get(issue.assetId); } }
-            const data: AssetView = { snapshotId: randomBytes(16).toString('hex'), resource: { name: resource.name, path: resource.folder.fsPath }, entries: inventory.entries,
-                references: [], issues: inventory.issues, notes, totalBytes: inventory.entries.reduce((sum, entry) => sum + entry.size, 0) };
-            const source = (location: ResourceLocation): string => { const id = `${generation}:source:${this.sources.size}`; this.sources.set(id, location); return id; };
-            for (const declaration of metadata?.declarations ?? []) {
-                const resolved = declarationTargets(declaration, inventory);
-                const id = source(declaration.location);
-                this.references.push({ id, declaration });
-                const matches = new Set(resolved.matches);
-                const targets = inventory.entries.filter((entry) => matches.has(entry.path));
-                data.references.push({ id, kind: declaration.dataType || declaration.kind, name: declaration.value, source: displaySource(declaration.location),
-                    targets: targets.slice(0, 50).map((entry) => ({ id: entry.id, path: entry.path })), targetCount: targets.length, resolved: resolved.matches.length > 0,
-                    note: resolved.note || (resolved.matches.length ? `${resolved.matches.length} matching filesystem ${resolved.matches.length === 1 ? 'entry' : 'entries'}.` : 'No local match.') });
-                if (resolved.missing) { data.issues.push({ severity: 'warning', sourceId: id, source: displaySource(declaration.location), message: `Missing manifest target: ${declaration.value}` }); }
-            }
-            for (const reference of metadata?.references ?? []) {
-                const targets = referenceTargets(reference, inventory.entries);
-                const id = source(reference.location);
-                this.references.push({ id, reference });
-                data.references.push({ id, kind: reference.kind,
-                    name: reference.value ?? (reference.hash !== undefined ? `0x${reference.hash.toString(16).padStart(8, '0')}` : '(unknown)'),
-                    source: displaySource(reference.location), targets: targets.slice(0, 50).map((entry) => ({ id: entry.id, path: entry.path })), targetCount: targets.length, resolved: targets.length > 0,
-                    note: !targets.length ? 'Not in this resource inventory; may be a base-game asset or belong to another resource.'
-                        : reference.kind === 'texture' ? 'Texture dictionary found. Inspect its texture list to verify this texture name.' : undefined });
-            }
+            const sourceViews = this.sourceViews(inventory, metadata);
+            const files = streamFiles(inventory);
+            const hasVehicles = Object.values(files).some(stream => [...stream.keys()].some(name => name.endsWith('.yft')));
+            const vehicles = hasVehicles ? await vehicleTextureDependencies(inventory, sourceViews.vehicleFiles, () => this.current(generation)) : { dependencies: [], notes: [] };
+            if (!this.current(generation)) { return; }
             if (metadata) {
-                data.notes.push(...metadata.notes);
-                if (metadata.truncated.declarations || metadata.truncated.references) { data.notes.push(`Source snapshot omitted ${metadata.truncated.declarations} declarations and ${metadata.truncated.references} references.`); }
+                inventory.notes.push(...metadata.notes);
+                if (metadata.truncated.declarations || metadata.truncated.references) { inventory.notes.push(`Source snapshot omitted ${metadata.truncated.declarations} declarations and ${metadata.truncated.references} references.`); }
             }
-            this.inventory = inventory; this.view = data;
+            for (const edition of EDITIONS) {
+                const projected = editionInventory(inventory, edition, files, vehicles);
+                this.editions[edition] = { ...projected, snapshotId: '', resource: { name: resource.name, path: resource.folder.fsPath },
+                    references: sourceViews.references[edition], issues: [...projected.issues, ...sourceViews.issues]
+                        .sort((a, b) => Number(b.severity === 'warning') - Number(a.severity === 'warning')) };
+            }
+            this.inventory = inventory;
             if (this.panel) { this.panel.title = `${resource.name} — Assets`; }
-            this.post({ type: 'state', data });
+            this.publishEdition();
         } catch (error) { if (this.current(generation)) { this.post({ type: 'error', message: error instanceof Error ? error.message : String(error) }); } }
+    }
+    /** Match each source row against the physical scan once, retaining at most 50 links per edition. */
+    private sourceViews(inventory: AssetInventory, metadata: ResourceAssets | undefined) {
+        const references: Record<AssetEdition, AssetReferenceView[]> = { enhanced: [], legacy: [] };
+        const issues: AssetIssue[] = [];
+        const vehicleFiles = new Set<string>();
+        const byPath = new Map(inventory.entries.map(entry => [entry.path, entry]));
+        const selections = EDITIONS.map(edition => selectStream(edition, inventory.streamDirectories));
+        const source = (location: ResourceLocation) => {
+            const id = `${this.generation}:source:${this.sources.size}`;
+            this.sources.set(id, location);
+            return { id, source: displaySource(location) };
+        };
+        const link = (entry: AssetEntry) => ({ id: entry.id, path: entry.path });
+        for (const declaration of metadata?.declarations ?? []) {
+            const resolved = declarationTargets(declaration, inventory);
+            const row = { ...source(declaration.location), kind: declaration.dataType || declaration.kind, name: declaration.value };
+            this.references.push({ id: row.id, declaration });
+            if (resolved.missing) { issues.push({ severity: 'warning', sourceId: row.id, source: row.source, message: `Missing manifest target: ${declaration.value}` }); }
+            if (declaration.dataType === 'VEHICLE_METADATA_FILE') { for (const file of resolved.matches) { vehicleFiles.add(file); } }
+            const targets = resolved.matches.flatMap(file => byPath.get(file) ?? []);
+            for (const selection of selections) {
+                const visible = targets.filter(entry => availableInEdition(entry.path, selection));
+                const count = resolved.matches.length;
+                let note = resolved.note ?? (count ? `${count} matching filesystem ${count === 1 ? 'entry' : 'entries'}.` : 'No local match.');
+                if (visible.length < targets.length) { note += ' Some matches are in the stream folder excluded from this edition view.'; }
+                references[selection.edition].push({ ...row, resolved: count > 0, targetCount: visible.length, targets: visible.slice(0, 50).map(link), note });
+            }
+        }
+        for (const reference of metadata?.references ?? []) {
+            const targets = referenceTargets(reference, inventory.entries);
+            const row = { ...source(reference.location), kind: reference.kind,
+                name: reference.value ?? (reference.hash !== undefined ? `0x${reference.hash.toString(16).padStart(8, '0')}` : '(unknown)') };
+            this.references.push({ id: row.id, reference });
+            for (const selection of selections) {
+                const visible = targets.filter(entry => availableInEdition(entry.path, selection));
+                let note: string | undefined;
+                if (!visible.length) {
+                    note = targets.length ? 'Local matches were found in the stream folder excluded from this edition view. Verify a base-game or other-resource provider.'
+                        : 'No match in the scanned inventory. The base game or another resource may supply this asset.';
+                } else if (reference.kind === 'texture') { note = 'Texture dictionary found. Inspect its texture list to verify this texture name.'; }
+                references[selection.edition].push({ ...row, resolved: visible.length > 0, targetCount: visible.length, targets: visible.slice(0, 50).map(link), note });
+            }
+        }
+        return { references, issues, vehicleFiles };
+    }
+    private publishEdition(): void {
+        const data = this.editions[this.edition];
+        if (!data) { return; }
+        this.assets.clear();
+        for (const entry of data.entries) { this.assets.set(entry.id, entry); }
+        this.view = { ...data, snapshotId: randomBytes(16).toString('hex') };
+        this.post({ type: 'state', data: this.view });
     }
     private async detail(entry: AssetEntry, requestId: number): Promise<void> {
         if (!this.inventory) { return; }
@@ -239,6 +285,14 @@ export class AssetController implements vscode.Disposable {
         const message = value as unknown as AssetAction;
         if (message.type === 'ready') { if (this.snapshot) { this.post(this.snapshot); } return; }
         if (message.type === 'loaded') { if (this.view && this.resource && message.snapshotId === this.view.snapshotId) { this.loaded.fire(this.resource.folder.toString()); } return; }
+        if (message.type === 'setEdition') {
+            if (!this.view || message.snapshotId !== this.view.snapshotId || !EDITIONS.includes(message.edition) || this.edition === message.edition) { return; }
+            ++this.generation; ++this.detailGeneration; this.cached = undefined;
+            this.edition = message.edition;
+            void this.memento?.update(ASSET_EDITION_KEY, this.edition);
+            this.publishEdition();
+            return;
+        }
         if (message.type === 'choose') { await this.choose(); return; }
         if (message.type === 'refresh') { if (this.resource) { await this.load(this.resource); } return; }
         if (!('id' in message) || typeof message.id !== 'string') { return; }
@@ -293,6 +347,6 @@ export class AssetController implements vscode.Disposable {
         if (message.type === 'state' || message.type === 'loading' || (message.type === 'error' && message.requestId === undefined && !this.view)) { this.snapshot = message; }
         if (!this.disposed) { void this.panel?.webview.postMessage(message); }
     }
-    private reset(): void { ++this.generation; ++this.detailGeneration; this.inventory = undefined; this.view = undefined; this.snapshot = undefined; this.cached = undefined; this.sources.clear(); this.assets.clear(); this.references.length = 0; }
+    private reset(): void { ++this.generation; ++this.detailGeneration; this.inventory = undefined; this.editions = {}; this.view = undefined; this.snapshot = undefined; this.cached = undefined; this.sources.clear(); this.assets.clear(); this.references.length = 0; }
     dispose(): void { this.disposed = true; this.reset(); this.panel?.dispose(); this.subscription.dispose(); this.loaded.dispose(); }
 }

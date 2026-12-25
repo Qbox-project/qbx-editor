@@ -2,6 +2,7 @@ import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { inspectResourceHeader } from './assetFormats';
+import { streamFolderOf, type StreamDirectories } from './assetEdition';
 import { compiledAudioPath, isAudioRelFamily } from './audioPaths';
 import type { AssetCategory, AssetDeclaration, AssetEntry, AssetIssue, AssetReference } from './assetTypes';
 
@@ -55,11 +56,18 @@ export async function readAssetBytes(root: string, relative: string, limit: numb
         return bytes;
     } finally { await handle.close(); }
 }
-export interface AssetInventory { root: string; entries: AssetEntry[]; files: Set<string>; directories: Set<string>; issues: AssetIssue[]; notes: string[]; incomplete: boolean; skippedDirectories: string[]; matchingBudget: number }
+export interface AssetInventory { root: string; entries: AssetEntry[]; files: Set<string>; directories: Set<string>; streamDirectories: StreamDirectories; issues: AssetIssue[]; notes: string[]; incomplete: boolean; skippedDirectories: string[]; matchingBudget: number }
+async function directoryPresence(filename: string): Promise<StreamDirectories['stream']> {
+    try { return (await fs.stat(filename)).isDirectory() ? 'present' : 'absent'; }
+    catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'absent' : 'unknown'; }
+}
 export async function inventoryAssets(root: string, isCurrent = () => true): Promise<AssetInventory> {
     const canonical = await fs.realpath(root);
     if (!(await fs.stat(canonical)).isDirectory()) { throw new Error('Choose an existing resource directory.'); }
-    const result: AssetInventory = { root: canonical, entries: [], files: new Set(), directories: new Set(['']), issues: [], notes: [], incomplete: false, skippedDirectories: [], matchingBudget: 32_000_000 };
+    // Directory existence selects the edition even when enumeration stops before reaching it.
+    const [stream, enhanced] = await Promise.all(['stream', 'stream_enhanced'].map(name => directoryPresence(path.join(canonical, name))));
+    const result: AssetInventory = { root: canonical, entries: [], files: new Set(), directories: new Set(['']), streamDirectories: { stream, stream_enhanced: enhanced },
+        issues: [], notes: [], incomplete: false, skippedDirectories: [], matchingBudget: 32_000_000 };
     const queue = [{ relative: '', depth: 0 }];
     let visited = 0, links = 0;
     while (queue.length && isCurrent()) {
@@ -120,7 +128,7 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
                     }
                     result.entries.push(entry);
                 } catch (error) {
-                    result.issues.push({ severity: 'warning', message: `Could not inspect ${relative}: ${error instanceof Error ? error.message : String(error)}` });
+                    result.issues.push({ severity: 'warning', path: relative, message: `Could not inspect ${relative}: ${error instanceof Error ? error.message : String(error)}` });
                 }
             }
         }
@@ -133,9 +141,11 @@ export async function inventoryAssets(root: string, isCurrent = () => true): Pro
     const streamed = new Map<string, AssetEntry[]>();
     for (const entry of result.entries) {
         for (const message of entry.issues) { result.issues.push({ severity: message.startsWith('Unknown') ? 'info' : 'warning', message: `${entry.path}: ${message}`, assetId: entry.id }); }
-        if (entry.path.toLowerCase().startsWith('stream/')) {
-            const key = entry.name.toLowerCase() + entry.extension;
-            streamed.set(key, [...(streamed.get(key) ?? []), entry]);
+        const folder = streamFolderOf(entry.path);
+        if (folder && entry.path.includes('/')) {
+            const key = folder + '/' + entry.name.toLowerCase() + entry.extension;
+            const group = streamed.get(key);
+            if (group) { group.push(entry); } else { streamed.set(key, [entry]); }
         }
     }
     for (const entries of streamed.values()) {
@@ -169,7 +179,8 @@ export function assetGlobMatches(pattern: string, filename: string): boolean {
     }
     return previous[filename.length] === 1;
 }
-export function declarationTargets(declaration: AssetDeclaration, inventory: AssetInventory): { matches: string[]; note?: string; missing?: boolean; unverified?: boolean } {
+type DeclarationInventory = Pick<AssetInventory, 'files' | 'directories' | 'incomplete' | 'skippedDirectories' | 'matchingBudget'>;
+export function declarationTargets(declaration: AssetDeclaration, inventory: DeclarationInventory): { matches: string[]; note?: string; missing?: boolean; unverified?: boolean } {
     const value = declaration.value.replace(/\\/g, '/');
     if (value.startsWith('@')) { return { matches: [], note: 'Reference to another resource; not checked by this resource scan.' }; }
     if (/^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) { return { matches: [], note: 'External URI; not checked by the local inventory.' }; }
@@ -183,7 +194,7 @@ export function declarationTargets(declaration: AssetDeclaration, inventory: Ass
     if (!result.matches.length) { return rel.missing && result.unverified ? result : rel; }
     return { ...result, matches: [...result.matches, ...rel.matches] };
 }
-function matchDeclarationPath(pattern: string, candidates: Set<string>, inventory: AssetInventory) {
+function matchDeclarationPath(pattern: string, candidates: Set<string>, inventory: DeclarationInventory) {
     const comparison = (value: string): string => process.platform === 'win32' ? value.toLowerCase() : value;
     const matchPattern = comparison(pattern);
     const fixedPrefix = matchPattern.split(/[?*]/)[0];
@@ -229,7 +240,7 @@ export type IndexedAssetReference = { id: string; declaration: AssetDeclaration 
 export function referenceIdsForAsset(entry: AssetEntry, rows: readonly IndexedAssetReference[]): { ids: string[]; incomplete: boolean } {
     const parts = entry.path.split('/');
     const directories = new Set(parts.slice(0, -1).map((_part, index) => parts.slice(0, index + 1).join('/')));
-    const inventory: AssetInventory = { root: '', entries: [entry], files: new Set([entry.path]), directories, issues: [], notes: [],
+    const inventory: DeclarationInventory = { files: new Set([entry.path]), directories,
         incomplete: false, skippedDirectories: [], matchingBudget: 32_000_000 };
     const ids: string[] = [];
     let incomplete = false;
