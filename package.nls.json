@@ -19,6 +19,7 @@
   "command.openNuiPreview.title": "Open NUI Preview",
   "command.openRuntimeLog.title": "Open Runtime Log",
   "command.openProfilerCapture.title": "Open Profiler Capture",
+  "command.traceSound.title": "Trace Sound",
   "command.workspaceHealth.title": "Workspace Health",
   "command.checkResourceData.title": "Check Resource Data",
   "command.showLocaleMatrix.title": "Show Locale Matrix",

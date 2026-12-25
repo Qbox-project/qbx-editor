@@ -281,6 +281,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             (await import('./assetGitDiff.js')).compareAssetWithHead(resource)),
         vscode.commands.registerCommand('qbxLua.goToAssetDefinition', async () =>
             (await import('./assetDefinition.js')).goToAssetDefinition()),
+        vscode.commands.registerCommand('qbxLua.traceSound', async () =>
+            (await import('./soundTrace.js')).traceSound()),
         vscode.window.registerCustomEditorProvider('qbxLua.textureViewer', {
             onDidChangeCustomDocument: textureEdits.event,
             openCustomDocument: async (uri: vscode.Uri, open: vscode.CustomDocumentOpenContext) => (await textures()).openCustomDocument(uri, open),

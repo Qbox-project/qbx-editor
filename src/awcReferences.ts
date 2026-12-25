@@ -14,12 +14,14 @@ export interface WaveBankLocation { root: string; relative: string; container: s
 type Sound = NonNullable<AudioRelEntry['simpleSound']>;
 
 /** Match literal manifest paths against discovered directories. Never open a path taken from REL or Lua. */
-export async function findWaveBanks(uri: vscode.Uri, current: () => boolean = () => true, includeUnmounted = false): Promise<WaveBankLocation[]> {
+export async function findWaveBanks(uri: vscode.Uri, current: () => boolean = () => true, includeUnmounted = false,
+    traceContainer?: number): Promise<WaveBankLocation[]> {
     if (uri.scheme !== 'file') { throw new Error('Wave pack lookup requires a local resource folder.'); }
     const scope = await scanAssetScope(uri.fsPath, current);
     if (!current()) { return []; }
+    if (traceContainer !== undefined && scope.incomplete) { throw new Error('The local bank scan was incomplete. Container ownership could not be verified.'); }
     const files = scope.files.filter(file => file.extension === '.awc');
-    const mounts = scope.resource ? await readAudioMounts(scope.root) : undefined;
+    const mounts = scope.resource && traceContainer === undefined ? await readAudioMounts(scope.root) : undefined;
     const declared = mounts?.wavePacks ?? [];
     const exact = new Set(declared.filter(pattern => !/[?*]/.test(pattern)).map(pattern => pattern.toLowerCase()));
     const globs = declared.filter(pattern => /[?*]/.test(pattern)).map(pattern => pattern.toLowerCase());
@@ -60,15 +62,24 @@ export async function findWaveBanks(uri: vscode.Uri, current: () => boolean = ()
             }
             if (exact.has('.')) { containers.set(path.basename(scope.root) + '/' + parts.join('/'), '.'); }
         }
-        if (!containers.size && (!mounts?.hasWavePacks || includeUnmounted)) {
+        if (traceContainer === undefined && !containers.size && (!mounts?.hasWavePacks || includeUnmounted)) {
             const directory = path.posix.dirname(file.relative);
             const container = parts.length === 1 && includeUnmounted ? path.basename(scope.root) + '/' + file.stem : parts.slice(-2).join('/');
             containers.set(container, directory);
         }
-        if (!containers.size || !await belongs(path.posix.dirname(file.relative))) { continue; }
+        // A wrong mount can still cover this file under a different container identity.
+        // For a trace, compare the requested hash against the possible pack roots on disk.
+        if (traceContainer !== undefined) {
+            for (let depth = 1; depth < parts.length; depth++) {
+                containers.set(parts.slice(depth - 1).join('/'), parts.slice(0, depth).join('/'));
+            }
+            containers.set(path.basename(scope.root) + '/' + parts.join('/'), '.');
+        }
         for (const [container, packDirectory] of containers) {
             if (/^[\x20-\x7e]{1,1024}$/.test(container)) {
-                results.push({ root: scope.root, relative: file.relative, container, hash: assetHash(container), packDirectory });
+                const bank = { root: scope.root, relative: file.relative, container, hash: assetHash(container), packDirectory };
+                if (traceContainer !== undefined && !containerMatches(bank, traceContainer)) { continue; }
+                if (await belongs(path.posix.dirname(file.relative))) { results.push(bank); }
             }
         }
     }

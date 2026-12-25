@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition', 'assetGitDiff', 'profilerEditor'];
+const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',
@@ -67,7 +67,7 @@ const mapManifestOptions = { ...wizardOptions, entryPoints: ['src/mapManifestEdi
 const mapWebviewOptions = { ...snippetOptions, entryPoints: ['src/mapWebview.mts'], outfile: 'dist/mapWebview.js' };
 const modelOptions = { ...wizardOptions, entryPoints: ['src/modelEditor.ts'], outfile: 'dist/modelEditor.js', banner: assetWebviewOptions.banner };
 const modelWebviewOptions = { ...assetWebviewOptions, entryPoints: ['src/modelWebview.mts'], outfile: 'dist/modelWebview.js' };
-const audioOptions = { ...wizardOptions, entryPoints: ['src/audioEditor.ts'], outfile: 'dist/audioEditor.js' };
+const audioOptions = { ...wizardOptions, entryPoints: ['src/audioEditor.ts'], outfile: 'dist/audioEditor.js', external: ['vscode', './soundTrace.js'] };
 const textureOptions = { ...wizardOptions, entryPoints: ['src/textureEditor.ts'], outfile: 'dist/textureEditor.js', banner: assetWebviewOptions.banner };
 const textureWebviewOptions = { ...assetWebviewOptions, entryPoints: ['src/textureWebview.mts'], outfile: 'dist/textureWebview.js' };
 const animOptions = { ...wizardOptions, entryPoints: ['src/animEditor.ts'], outfile: 'dist/animEditor.js' };

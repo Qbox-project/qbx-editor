@@ -467,6 +467,13 @@ and event name. The editor adds the mapping to the set and creates the required
 records in one undoable edit. Review the resource's mount declarations, save the
 dictionary, and copy the generated `PlaySoundFromEntity` example.
 
+To diagnose a silent event, put the cursor inside its literal name in Lua and
+run **FiveM: Trace Sound**, or select the sound-set event in the Audio Editor
+and choose **Trace Sound**. The report follows the event to its child record,
+AWC bank and stream, and checks the resource's audio mounts. Select **Audition
+wave** for a supported stream or **Open stream in wave bank** to inspect it.
+Starting from the Audio Editor includes its unsaved dictionary edits.
+
 Use the usual Save, Save As, Undo and Redo commands. The binary index stores
 hashes. Configured asset name lists can supply display names after reopening.
 DAT4 speech and configuration dictionaries open read-only.

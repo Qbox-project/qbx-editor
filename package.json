@@ -462,6 +462,12 @@
         "enablement": "editorLangId == lua && resourceScheme == file"
       },
       {
+        "command": "qbxLua.traceSound",
+        "title": "%command.traceSound.title%",
+        "category": "FiveM",
+        "icon": "$(unmute)"
+      },
+      {
         "command": "qbxLua.createPlayableSound",
         "title": "%command.createPlayableSound.title%",
         "category": "FiveM",
@@ -526,6 +532,11 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "qbxLua.traceSound",
+          "when": "editorLangId == lua && resourceScheme == file",
+          "group": "navigation@10"
+        },
         {
           "command": "qbxLua.goToAssetDefinition",
           "when": "editorLangId == lua && resourceScheme == file",

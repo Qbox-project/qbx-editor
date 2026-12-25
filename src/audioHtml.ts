@@ -67,6 +67,7 @@ table.data tbody tr:has(input:checked) { background:var(--vscode-list-activeSele
 <h2 id="set-title">Sound set</h2>
 <div class="viewer-actions"><button id="previous-event" aria-label="Previous sound event">Previous</button><span id="event-range"></span><button id="next-event" aria-label="Next sound event">Next</button></div>
 <dl id="mapping" class="facts compact"><dt>Event</dt><dd id="event-name"></dd><dt>Sound</dt><dd id="mapped-sound"></dd></dl>
+<button id="trace-event" hidden>Trace Sound</button>
 <div id="playable-example" hidden>
 <p>Include the AWC and compiled DAT54 in the manifest’s files list, save the dictionary and reload the resource before playing this event.</p>
 <ul id="mount-notes"></ul>
@@ -109,6 +110,7 @@ function showEvent(entry) {
     el('next-event').disabled = index + 1 >= events.length;
     el('event-range').textContent = event ? 'Event ' + (index + 1) + ' of ' + events.length : 'Empty sound set';
     el('mapping').hidden = !event;
+    el('trace-event').hidden = !event;
     el('event-name').textContent = event ? namedHash(event.eventName, event.eventHash) : '';
     el('mapped-sound').textContent = event ? namedHash(event.soundName, event.soundHash) : '';
     el('playable-example').hidden = !event?.example;
@@ -226,6 +228,11 @@ function moveEvent(step) {
 }
 el('previous-event').addEventListener('click', () => moveEvent(-1));
 el('next-event').addEventListener('click', () => moveEvent(1));
+function traceSelected(id) {
+    vscode.postMessage({ type: 'traceSelected', revision: state?.revision, hash: selectedEntry?.hash,
+        offset: selectedEntry?.offset, eventHash, id });
+}
+el('trace-event').addEventListener('click', () => traceSelected());
 el('copy-lua').addEventListener('click', () => {
     if (selectedEntry && state && eventHash !== undefined) {
         vscode.postMessage({ type: 'copyLua', revision: state.revision, hash: selectedEntry.hash, offset: selectedEntry.offset, eventHash });
@@ -285,6 +292,7 @@ window.addEventListener('message', ({ data }) => {
         el('status').textContent = 'The requested sound-set event is absent from the open dictionary.';
     }
     if (data.request?.type === 'createPlayable') createPlayable();
+    if (data.request?.type === 'traceSelected') { traceSelected(data.id); return; }
     if (Number.isSafeInteger(data.id)) vscode.postMessage({ type: 'requestShown', id: data.id,
         failed: reveal ? !found : !state?.canAddSound });
 });

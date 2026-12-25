@@ -20,6 +20,7 @@ import { runAssetDefinitionIndexTests } from './assetDefinitionIndex';
 import { runAssetGitDiffHostTests } from './assetGitDiffHost';
 import { runAssetEditionHostTests } from './assetEditionHost';
 import { runProfilerHostTests } from './profilerHost';
+import { runSoundTraceHostTests } from './soundTraceHost';
 import { runGxt2HostTests } from './gxt2Host';
 import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
@@ -82,6 +83,7 @@ const tests: Test[] = [
     ['YMT viewer file associations, XML preview and editing', runYmtHostTest],
     ['Map manifest viewer file associations, tables and refresh', runMapManifestHostTest],
     ['FiveM audio editor document lifecycle and file associations', runAudioHostTests],
+    ['Development tools: trace a Lua sound event to its wave stream', runSoundTraceHostTests],
     ['Game assets: wave bank preview, edits and DAT54 selection', runAwcHostTests],
     ['Game assets: resolve Lua literals across resources', runAssetDefinitionIndexTests],
     ['Game assets: go to the matching binary asset entry', runAssetDefinitionHostTests],

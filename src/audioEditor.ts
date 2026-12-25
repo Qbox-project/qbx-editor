@@ -11,6 +11,7 @@ import { audioTypeName } from './audioTypeNames';
 import { awcWave } from './awcFormat';
 import { containerMatches, pickWaveReference, resolveWaveReference, type WaveBankLocation } from './awcReferences';
 import { nativeNameProblem, playableLua, promptPlayableSound, type NewSimpleSound, type PlayableExample } from './soundAuthoring';
+import type { TraceQuery } from './soundTraceReport';
 
 type Mapping = { name: string; set: SoundSetTarget; event: string; sound: string | NewSimpleSound; example: PlayableExample };
 type Addition = { name: string; source: number; offset?: number } | NewSimpleSound | Mapping;
@@ -160,6 +161,26 @@ export class AudioDocument implements vscode.CustomDocument {
     soundReference(hash: unknown, offset: unknown) {
         return this.data?.entries.find(entry => entry.hash === hash && entry.offset === offset)?.simpleSound;
     }
+    traceEvent(hash: unknown, offset: unknown, eventHash: unknown): TraceQuery {
+        const data = this.data;
+        const entry = data?.entries.find(item => item.offset === offset && item.hash === hash);
+        const event = entry?.soundSet?.events.find(item => item.eventHash === eventHash);
+        if (data?.family !== 54 || !entry || !event) { throw new Error('Select a DAT54 sound-set event in the Audio Editor.'); }
+        let setName = entry.name ?? this.names.get(entry.hash);
+        let eventName = this.names.get(event.eventHash), childName = this.names.get(event.soundHash);
+        for (let item = this.tip; item; item = item.previous) {
+            const addition = item.addition;
+            if ('set' in addition && audioHash(addition.name) === entry.hash && audioHash(addition.event) === event.eventHash) {
+                setName = addition.name; eventName = addition.event;
+                if (typeof addition.sound !== 'string') { childName = addition.sound.name; }
+                break;
+            }
+        }
+        const dirty = this.bytes !== this.disk;
+        return { uri: this.uri, source: `${vscode.workspace.asRelativePath(this.uri, true)} · Audio Editor · ${dirty ? 'unsaved' : 'saved'} revision ${this.revision}`,
+            setHash: entry.hash, eventHash: event.eventHash, setName, eventName, childName,
+            snapshot: { data, offset: entry.offset } };
+    }
 
     // Keep edit operations in VS Code's undo stack. A full-size dictionary buffer per
     // operation would keep hundreds of MiB alive after just a few edits to a large file.
@@ -230,8 +251,12 @@ function identifierProblem(value: string): string | undefined {
     return undefined;
 }
 
-type EditorRequest = { type: 'createPlayable' } | { type: 'reveal'; setHash: number; eventHash: number };
+type EditorRequest = { type: 'createPlayable' | 'traceSelected' } | { type: 'reveal'; setHash: number; eventHash: number };
 const requests = new EditorDefinitionRequests<EditorRequest>('qbxLua.audioEditor');
+
+export async function traceSelectedSound(uri: vscode.Uri): Promise<void> {
+    await requests.open(uri, { type: 'traceSelected' });
+}
 
 export async function openAudioDefinition(uri: vscode.Uri, setHash: number, eventHash: number): Promise<void> {
     if (![setHash, eventHash].every(hash => Number.isInteger(hash) && hash >= 0 && hash <= 0xffffffff)) { throw new Error('Expected 32-bit sound-set and event hashes.'); }
@@ -265,6 +290,18 @@ export function showAudioEditor(document: AudioDocument, panel: vscode.WebviewPa
         if (value.type === 'cancelReference') { lookup++; return; }
         if (disposed) { return; }
         const current = () => !disposed && value.revision === document.revision;
+        if (value.type === 'traceSelected') {
+            try {
+                if (!current()) { throw new Error('The audio dictionary changed. Select the event again.'); }
+                const query = document.traceEvent(value.hash, value.offset, value.eventHash);
+                await (await import('./soundTrace.js')).showSoundTrace(query, current);
+                selection.shown(value.id);
+            } catch (error) {
+                if (typeof value.id === 'number') { selection.shown(value.id, new Error(message(error))); }
+                else if (!(error instanceof vscode.CancellationError)) { void vscode.window.showErrorMessage(message(error)); }
+            }
+            return;
+        }
         if (value.type === 'copyLua' && current()) {
             const state = document.view();
             if (state.type !== 'state') { return; }
