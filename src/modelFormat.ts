@@ -91,7 +91,7 @@ function gen9Textures(pages: ResourcePages, shader: number): ModelTextureUse[] {
     }
     return textures;
 }
-function materials(pages: ResourcePages, group: number, gen9: boolean): ModelMaterial[] {
+export function materials(pages: ResourcePages, group: number, gen9: boolean): ModelMaterial[] {
     const count = pages.u16(group + 0x18);
     if (count > MAX_SHADERS) { throw new Error('The model declares more than 1,024 materials.'); }
     const list = count ? pages.pointer(group + 0x10, count * 8) : 0, result: ModelMaterial[] = [];

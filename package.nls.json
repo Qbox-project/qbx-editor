@@ -41,6 +41,8 @@
   "customEditor.audioEditor.displayName": "FiveM Audio Editor",
   "command.openAwcEditor.title": "Open Wave Bank",
   "customEditor.awcEditor.displayName": "FiveM Wave Bank Editor",
+  "command.openYptViewer.title": "Open Particle Dictionary",
+  "customEditor.yptViewer.displayName": "FiveM Particle Dictionary",
   "command.newTextureDictionary.title": "New Texture Dictionary from Images",
   "config.server.path.description": "Absolute path to a `qbx-lua-ls` binary. Leave empty to use the one bundled with the extension.",
   "config.library.description": "Extra folders to index for definitions, for example a `resources` folder that contains `ox_lib` and `qbx_core` when you only open a single resource. Resources referenced from `fxmanifest.lua` that sit next to the open one are found automatically.",

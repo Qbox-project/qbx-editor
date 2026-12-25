@@ -2,7 +2,7 @@ import { build, context } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
-const binaryAssetEditors = ['awcEditor'];
+const binaryAssetEditors = ['awcEditor', 'yptEditor'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',

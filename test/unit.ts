@@ -6,6 +6,7 @@ import { runAssetTests } from './suite/assets';
 import { runAudioRelTests } from './suite/audioRel';
 import { runAwcFormatTests } from './suite/awcFormat';
 import { runAwcWriteTests } from './suite/awcWrite';
+import { runYptFormatTests } from './suite/yptFormat';
 import { runAssistantToolsTests } from './suite/assistantTools';
 import { runCheckTests } from './suite/checks';
 import { runLuaUtilitiesCoreTests } from './suite/luaUtilities';
@@ -37,6 +38,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['Audio dictionaries, wave references and record additions', async () => runAudioRelTests()],
     ['AWC stream directories and WAV decoding', async () => runAwcFormatTests()],
     ['AWC wave import and replacement', async () => runAwcWriteTests()],
+    ['Particle dictionary effects and references', async () => runYptFormatTests()],
     ['Texture editing: PNG input, mip levels, encodings and dictionary writing', runTextureEditTests],
     ['Map data decoding, XML export, world placement and Lua snippets', runMapDataTests],
     ['Map manifest dependencies from binary PSO and XML', async () => runMapManifestTests()],

@@ -16,6 +16,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
         { label: 'New Texture Dictionary', command: 'qbxLua.newTextureDictionary', icon: 'new-file', detail: 'Make a .ytd from PNG files, with mip levels and compression done for you.' },
         { label: 'Open Audio Editor', command: 'qbxLua.openAudioEditor', icon: 'unmute', detail: 'Inspect a GTA audio dictionary, duplicate records or add a wave reference.' },
         { label: 'Open Wave Bank', command: 'qbxLua.openAwcEditor', icon: 'unmute', detail: 'Browse wave streams, listen to a sample, or import recordings into a supported bank.' },
+        { label: 'Open Particle Dictionary', command: 'qbxLua.openYptViewer', icon: 'sparkle', detail: 'Browse effects, emitters and textures, and copy a CfxLua playback snippet.' },
         { label: 'Open Animation Dictionary', command: 'qbxLua.openAnimViewer', icon: 'run-all', detail: 'Play a .ycd clip on a skeleton and copy the Lua code to use it.' },
         { label: 'Add Asset Name List', command: 'qbxLua.addAssetNameList', icon: 'list-flat', detail: 'Turn model hashes back into names with a list of game object names.' },
     ] },

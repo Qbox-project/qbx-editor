@@ -248,6 +248,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
         textureEdits,
         audioEdits,
         registerBinaryEditor('qbxLua.awcEditor', async edits => (await import('./awcEditor.js')).makeAwcProvider(edits)),
+        registerAssetViewer('qbxLua.yptViewer', async (uri, panel) => (await import('./yptEditor.js')).openYptEditor(uri, panel)),
         vscode.commands.registerCommand('qbxLua.openAwcEditor', async (uri?: unknown, streamId?: unknown) => {
             const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open Wave Bank', { 'Wave banks': ['awc'] }, /\.awc$/i);
             if (!target) { return; }
@@ -256,6 +257,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
                 await (await import('./awcEditor.js')).openAwcStream(target, streamId);
             } else { throw new Error('Choose a valid 29-bit AWC stream ID.'); }
         }),
+        registerAssetCommand('qbxLua.openYptViewer', 'qbxLua.yptViewer', 'Open Particle Dictionary', ['ypt'], /\.ypt$/i),
         vscode.window.registerCustomEditorProvider('qbxLua.audioEditor', {
             onDidChangeCustomDocument: audioEdits.event,
             openCustomDocument: async (uri, open) => (await import('./audioEditor.js')).AudioDocument.open(uri, open, audioEdits),
@@ -416,6 +418,20 @@ async function resourceTarget(uri: unknown): Promise<unknown> {
         return (await workspaceResources?.owner(uri))?.folder ?? uri;
     }
     return uri ?? activeResource()?.folder;
+}
+
+function registerAssetCommand(command: string, viewType: string, title: string, extensions: string[], pattern: RegExp): vscode.Disposable {
+    return vscode.commands.registerCommand(command, async (uri?: unknown) => {
+        const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile(title, { 'Game files': extensions }, pattern);
+        if (target) { await vscode.commands.executeCommand('vscode.openWith', target, viewType); }
+    });
+}
+
+function registerAssetViewer(viewType: string, show: (uri: vscode.Uri, panel: vscode.WebviewPanel) => Promise<void>): vscode.Disposable {
+    return vscode.window.registerCustomEditorProvider(viewType, {
+        openCustomDocument: (uri: vscode.Uri) => ({ uri, dispose() {} }),
+        resolveCustomEditor: (document: vscode.CustomDocument, panel: vscode.WebviewPanel) => show(document.uri, panel),
+    }, { supportsMultipleEditorsPerDocument: true });
 }
 
 /** Register at activation but only load a binary editor and its codecs when a file opens. */
