@@ -1,9 +1,11 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
 import type { NuiAction, NuiMessage, NuiPreset, NuiView } from './nuiTypes.js';
+import type { JsonValue, NuiScenarioCallback } from './nuiScenario.js';
+import { ScenarioWorkbench, type ScenarioDraft } from './nuiScenarioWebview.mjs';
 
 declare function acquireVsCodeApi(): { postMessage(message: NuiAction): void; getState(): unknown; setState(state: unknown): void };
-interface Draft { message: string; mocks: string; appliedMocks: string; name: string; selectedPreset: string; query: string }
+interface Draft { message: string; mocks: string; appliedMocks: string; name: string; selectedPreset: string; query: string; scenario?: ScenarioDraft }
 interface SavedDraft { uri: string; draft: Draft }
 type Activity = { kind: 'callback'; name: string; request: string; response: string; matched: boolean }
     | { kind: 'error'; message: string };
@@ -29,7 +31,9 @@ function short(value: unknown, limit: number): string { return typeof value === 
 function newDraft(value?: unknown): Draft {
     const data = record(value) ? value : {};
     return { message: bounded(data.message, '{}'), mocks: bounded(data.mocks, '{}'), appliedMocks: bounded(data.appliedMocks, '{}'),
-        name: short(data.name, 80), selectedPreset: short(data.selectedPreset, 80), query: short(data.query, 256) };
+        name: short(data.name, 80), selectedPreset: short(data.selectedPreset, 80), query: short(data.query, 256),
+        scenario: record(data.scenario) ? { name: short(data.scenario.name, 80), steps: bounded(data.scenario.steps, '[]', 256 * 1024),
+            $schema: typeof data.scenario.$schema === 'string' ? bounded(data.scenario.$schema, '', 256 * 1024) : undefined } : undefined };
 }
 const stored = vscode.getState();
 const drafts: SavedDraft[] = record(stored) && Array.isArray(stored.drafts) ? stored.drafts.slice(-4).flatMap((entry: unknown) =>
@@ -54,6 +58,22 @@ let queryTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingPreset = false;
 let activity: Activity[] = [];
 const activityNodes = new WeakMap<Activity, HTMLLIElement>();
+const scenarios = new ScenarioWorkbench({
+    post: (message) => vscode.postMessage(message),
+    frame: (message) => {
+        if (activeToken) { frame.contentWindow?.postMessage({ channel: 'qbx-nui', token: activeToken, ...message }, '*'); }
+    },
+    persist: saveDraft, update: updateButtons,
+    parseBody: (body) => {
+        const parsed = json(body, false);
+        return parsed.error ? undefined : parsed.value as JsonValue;
+    },
+    field: (kind) => {
+        const parsed = json(kind === 'message' ? messageInput.value : kind === 'mocks' ? mocksInput.value : draft.appliedMocks, kind !== 'message');
+        if (parsed.error) { throw new Error(parsed.error); }
+        return parsed.value as JsonValue;
+    },
+});
 
 function notice(message: string, kind: 'notice' | 'error' = 'notice'): void {
     const target = element('notice');
@@ -69,6 +89,8 @@ function saveDraft(): void {
     draft.mocks = bounded(mocksInput.value, draft.mocks);
     draft.name = nameInput.value.slice(0, 80);
     draft.query = queryInput.value.slice(0, 256);
+    const scenario = scenarios.draft;
+    draft.scenario = { ...scenario, steps: bounded(scenario.steps, draft.scenario?.steps ?? '[]', 256 * 1024) };
     const previous = drafts.findIndex((entry) => entry.uri === view!.resource.uri);
     if (previous >= 0) { drafts.splice(previous, 1); }
     drafts.push({ uri: view.resource.uri, draft: { ...draft } });
@@ -98,6 +120,7 @@ function json(text: string, mocks: boolean): { value?: unknown; error?: string }
     while (pending.length) {
         const entry = pending.pop()!;
         if (++nodes > 10_000 || entry.depth > 64) { return { error: 'JSON is too deeply nested or has too many values.' }; }
+        if (typeof entry.value === 'number' && !Number.isFinite(entry.value)) { return { error: 'JSON contains an out-of-range number.' }; }
         if (entry.value !== null && typeof entry.value === 'object') {
             for (const child of Object.values(entry.value)) { pending.push({ value: child, depth: entry.depth + 1 }); }
         }
@@ -120,8 +143,8 @@ function updateButtons(): void {
     for (const input of [messageInput, mocksInput, nameInput, presetInput]) { input.disabled = !present; }
     const parsed = validate();
     element<HTMLButtonElement>('reload').disabled = !present;
-    element<HTMLButtonElement>('send').disabled = !frameReady || !!parsed.message.error;
-    element<HTMLButtonElement>('apply-mocks').disabled = !frameReady || !!parsed.mocks.error;
+    element<HTMLButtonElement>('send').disabled = !frameReady || scenarios.running || !!parsed.message.error;
+    element<HTMLButtonElement>('apply-mocks').disabled = !frameReady || scenarios.running || !!parsed.mocks.error;
     element<HTMLButtonElement>('save-preset').disabled = !present || pendingPreset || !nameInput.value.trim() || /[\x00-\x1f\x7f]/.test(nameInput.value)
         || !!parsed.message.error || !!parsed.mocks.error;
     element<HTMLButtonElement>('delete-preset').disabled = !present || pendingPreset || !view?.presets.some((preset) => preset.name === draft.selectedPreset);
@@ -235,7 +258,9 @@ function addActivity(entry: Activity): void { activity.unshift(entry); activity 
 function configure(beforeReady = false): void {
     if ((!frameReady && !beforeReady) || !activeToken) { return; }
     const mocks = json(draft.appliedMocks, true);
-    frame.contentWindow?.postMessage({ channel: 'qbx-nui', token: activeToken, type: 'configure', mocks: mocks.error ? {} : mocks.value }, '*');
+    const first = view?.replay?.steps[0];
+    const values = scenarios.running ? (first?.type === 'setMocks' ? first.mocks : {}) : (mocks.error ? {} : mocks.value);
+    frame.contentWindow?.postMessage({ channel: 'qbx-nui', token: activeToken, type: 'configure', mocks: values, replaying: scenarios.running }, '*');
 }
 function stopStartupTimer(): void { if (startupTimer) { clearTimeout(startupTimer); startupTimer = undefined; } }
 function setFrame(data: NuiView): void {
@@ -251,6 +276,7 @@ function setFrame(data: NuiView): void {
     activeFrameUrl = url;
     activeToken = token;
     activeFrameResource = data.resource.uri;
+    scenarios.attach(data.resource.name, token, draft.scenario, data.replay);
     activity = [];
     renderActivity();
     frame.hidden = !url;
@@ -309,18 +335,31 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
         const child = event.data;
         if (!activeToken || !record(child) || child.channel !== 'qbx-nui' || child.token !== activeToken) { return; }
         if (child.type === 'configureRequest') {
+            if (frameReady) { frameReady = false; scenarios.frameLost(); updateButtons(); }
             configure(true);
         } else if (child.type === 'ready') {
-            if (frameReady) { configure(); return; }
+            if (frameReady) { return; }
             stopStartupTimer();
             frameReady = true;
+            scenarios.frameReady();
             element('preview-state').textContent = 'Preview ready';
             configure();
             updateButtons();
             notice('Preview ready. Send a JSON message or apply mock responses.');
             vscode.postMessage({ type: 'previewReady', token: activeToken });
+        } else if (child.type === 'scenarioAck' && scenarios.running && Number.isSafeInteger(child.id)
+            && (child.error === undefined || typeof child.error === 'string')) {
+            vscode.postMessage({ type: 'scenarioAck', token: activeToken, id: child.id as number, error: child.error?.slice(0, 2048) });
+        } else if (child.type === 'recordClick') {
+            scenarios.captureClick(child.selector);
+        } else if (child.type === 'scenarioOverflow') {
+            scenarios.overflow();
         } else if (child.type === 'callback' && typeof child.name === 'string' && child.name.length > 0 && child.name.length <= 256
             && typeof child.request === 'string' && typeof child.response === 'string' && typeof child.matched === 'boolean') {
+            const callback: NuiScenarioCallback = { name: child.name, request: child.request.slice(0, MAX_JSON_BYTES), response: child.response.slice(0, MAX_JSON_BYTES),
+                requestTruncated: child.requestTruncated === true || child.request.length > MAX_JSON_BYTES,
+                responseTruncated: child.responseTruncated === true || child.response.length > MAX_JSON_BYTES };
+            scenarios.callback(callback);
             addActivity({ kind: 'callback', name: child.name, request: clipped(child.request, 4096), response: clipped(child.response, 4096), matched: child.matched });
         } else if (child.type === 'error' && typeof child.message === 'string') {
             const message = clipped(child.message, 2048);
@@ -340,6 +379,10 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
         pendingPreset = false;
         updateButtons();
         notice(message.message, message.type);
+    } else {
+        const wasRunning = scenarios.running;
+        scenarios.host(message);
+        if (wasRunning && !scenarios.running) { configure(); }
     }
 });
 
@@ -380,18 +423,20 @@ element('delete-preset').addEventListener('click', () => {
     vscode.postMessage({ type: 'deletePreset', name });
 });
 element('send').addEventListener('click', () => {
-    if (!frameReady || !activeToken) { return; }
+    if (!frameReady || !activeToken || scenarios.running) { return; }
     const parsed = validate(true).message;
     if (parsed.error) { return; }
     saveDraft();
+    scenarios.capture({ type: 'sendMessage', message: parsed.value as JsonValue });
     frame.contentWindow?.postMessage({ channel: 'qbx-nui', token: activeToken, type: 'message', data: parsed.value }, '*');
     notice('Message sent to the preview.');
 });
 element('apply-mocks').addEventListener('click', () => {
-    if (!frameReady) { return; }
+    if (!frameReady || scenarios.running) { return; }
     const parsed = validate(true).mocks;
     if (parsed.error) { return; }
     draft.appliedMocks = mocksInput.value;
+    scenarios.capture({ type: 'setMocks', mocks: parsed.value as Record<string, JsonValue> });
     saveDraft(); configure();
     const count = Object.keys(parsed.value as Record<string, unknown>).length;
     notice(`${count} mock ${count === 1 ? 'response' : 'responses'} applied to the preview.`);
@@ -404,6 +449,6 @@ queryInput.addEventListener('input', () => { if (queryTimer) { clearTimeout(quer
 queryInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') { filterCallbacks(); } });
 element('choose').addEventListener('click', () => { saveDraft(); vscode.postMessage({ type: 'chooseResource' }); });
 element('reload').addEventListener('click', () => { if (view) { saveDraft(); vscode.postMessage({ type: 'reload' }); } });
-window.addEventListener('pagehide', () => { stopStartupTimer(); if (queryTimer) { clearTimeout(queryTimer); } });
+window.addEventListener('pagehide', () => { scenarios.frameLost(); stopStartupTimer(); if (queryTimer) { clearTimeout(queryTimer); } });
 applyDraft(); updateButtons();
 vscode.postMessage({ type: 'ready' });

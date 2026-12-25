@@ -10,11 +10,15 @@ if (!config) { throw new Error('Missing NUI preview configuration.'); }
 const { token, resourceName, origin, prefix } = config;
 globals.GetParentResourceName = () => resourceName;
 const MAX_TEXT = 8192;
+const MAX_BODY = 65_536;
 const mocks = new Map<string, string>();
 const nativeFetch = window.fetch.bind(window);
 let dispatching = false;
+let recording = false;
+let replaying = false;
 let activityWindow = 0;
 let activityCount = 0;
+let overflowReported = false;
 let configured = false;
 let configuredResolve: () => void = () => undefined;
 const configuration = new Promise<void>((resolve) => { configuredResolve = resolve; });
@@ -27,19 +31,63 @@ function text(value: unknown): string {
 
 function post(message: Record<string, unknown>): void {
     const now = Date.now();
-    if (now - activityWindow >= 1000) { activityWindow = now; activityCount = 0; }
-    if (message.type !== 'ready' && activityCount++ >= 100) { return; }
+    if (now - activityWindow >= 1000) { activityWindow = now; activityCount = 0; overflowReported = false; }
+    if (message.type !== 'ready' && message.type !== 'scenarioAck' && activityCount++ >= 100) {
+        if ((recording || replaying) && !overflowReported) {
+            overflowReported = true;
+            window.parent.postMessage({ channel: 'qbx-nui', token, type: 'scenarioOverflow' }, '*');
+        }
+        return;
+    }
     window.parent.postMessage({ channel: 'qbx-nui', token, ...message }, '*');
 }
 
 function error(message: unknown): void { post({ type: 'error', message: text(message) }); }
 
+function clickTarget(selector: unknown): void {
+    if (typeof selector !== 'string' || !selector.trim() || selector.length > 512 || /[\x00-\x1f\x7f]/.test(selector)) {
+        throw new Error('Enter a printable CSS selector of up to 512 characters.');
+    }
+    const matches = document.querySelectorAll(selector);
+    if (matches.length !== 1) { throw new Error(`Selector “${selector}” matched ${matches.length} elements. Choose one unique element.`); }
+    const target = matches[0];
+    if (!(target instanceof HTMLElement) || target.matches(':disabled') || target.closest('[inert]')
+        || !target.getClientRects().length || getComputedStyle(target).visibility !== 'visible') {
+        throw new Error(`Selector “${selector}” is unavailable for clicking.`);
+    }
+    const link = target.closest('a[href],area[href]');
+    if (link && (!link.getAttribute('href')?.startsWith('#') || link.hasAttribute('target') || link.hasAttribute('download'))
+        || target.matches('input[type="file"]') || target.closest('label')?.control?.matches('input[type="file"]')) {
+        throw new Error('Scenario clicks must stay in the current preview without opening a file or navigating.');
+    }
+    target.click();
+}
+
+function selectorFor(event: MouseEvent): string | undefined {
+    if (!(event.target instanceof Element)) { return undefined; }
+    const target = event.target.closest('button,input,select,textarea,label,a,[role="button"],[role="tab"],[role="menuitem"]') ?? event.target;
+    for (const attr of ['data-testid', 'id', 'data-test', 'name', 'aria-label']) {
+        const value = target.getAttribute(attr);
+        if (!value || value.length > 200) { continue; }
+        const escaped = CSS.escape(value);
+        const selector = attr === 'id' ? `#${escaped}` : `[${attr}="${escaped}"]`;
+        if (selector.length <= 512 && document.querySelectorAll(selector).length === 1) { return selector; }
+    }
+    return undefined;
+}
+
+window.addEventListener('click', (event) => {
+    if (recording && event.isTrusted) { post({ type: 'recordClick', selector: selectorFor(event) ?? null }); }
+}, true);
+
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (dispatching || event.source !== window.parent || !event.data || typeof event.data !== 'object' || Array.isArray(event.data)) { return; }
     const message = event.data as Record<string, unknown>;
     if (message.channel !== 'qbx-nui' || message.token !== token) { return; }
-    if (message.type === 'configure' || message.type === 'message') { event.stopImmediatePropagation(); }
+    event.stopImmediatePropagation();
+    if (message.type === 'record') { recording = message.enabled === true; return; }
     if (message.type === 'configure' && message.mocks && typeof message.mocks === 'object' && !Array.isArray(message.mocks)) {
+        if (typeof message.replaying === 'boolean') { replaying = message.replaying; }
         const next = new Map<string, string>();
         let size = 0;
         for (const [name, value] of Object.entries(message.mocks).slice(0, 100)) {
@@ -60,7 +108,14 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
         dispatching = true;
         try { window.dispatchEvent(new MessageEvent('message', { data: message.data, source: window.parent })); }
         finally { dispatching = false; }
+    } else if (message.type === 'click') {
+        try { clickTarget(message.selector); }
+        catch (reason) {
+            post({ type: 'scenarioAck', id: message.stepId, error: text(reason instanceof Error ? reason.message : reason) });
+            return;
+        }
     }
+    if (Number.isSafeInteger(message.stepId)) { post({ type: 'scenarioAck', id: message.stepId }); }
 });
 
 function callbackName(url: URL): string | undefined {
@@ -77,17 +132,23 @@ function assetUrl(url: URL): URL {
     return url;
 }
 
-function responseFor(name: string, request: string): string {
+interface BodySample { value: string; truncated: boolean }
+function sample(value: string, truncated = false): BodySample {
+    return { value: value.slice(0, MAX_BODY), truncated: truncated || value.length > MAX_BODY };
+}
+function responseFor(name: string, request: BodySample): string {
     const matched = mocks.has(name);
     const response = mocks.get(name) ?? JSON.stringify({ error: 'No mock response configured' });
-    post({ type: 'callback', name, request: request.slice(0, MAX_TEXT), response: response.slice(0, MAX_TEXT), matched });
+    const limit = recording || replaying ? MAX_BODY : MAX_TEXT;
+    post({ type: 'callback', name, request: request.value.slice(0, limit), requestTruncated: request.truncated || request.value.length > limit,
+        response: response.slice(0, limit), responseTruncated: response.length > limit, matched });
     return response;
 }
 
-function bodyText(body: Document | XMLHttpRequestBodyInit | null | undefined): string {
-    if (body == null) { return ''; }
-    if (typeof body === 'string') { return body.slice(0, MAX_TEXT); }
-    if (body instanceof URLSearchParams) { return body.toString().slice(0, MAX_TEXT); }
+function bodyText(body: Document | XMLHttpRequestBodyInit | null | undefined): BodySample {
+    if (body == null) { return sample(''); }
+    if (typeof body === 'string') { return sample(body); }
+    if (body instanceof URLSearchParams) { return sample(body.toString()); }
     if (body instanceof FormData) {
         const entries: Record<string, string> = Object.create(null) as Record<string, string>;
         let count = 0;
@@ -95,32 +156,32 @@ function bodyText(body: Document | XMLHttpRequestBodyInit | null | undefined): s
             if (++count > 20) { break; }
             entries[name.slice(0, 256)] = typeof value === 'string' ? value.slice(0, 512) : `[file: ${value.name.slice(0, 256)}]`;
         }
-        return text(entries);
+        return sample(text(entries), true);
     }
-    if (body instanceof ArrayBuffer) { return new TextDecoder().decode(new Uint8Array(body, 0, Math.min(body.byteLength, MAX_TEXT))); }
-    if (ArrayBuffer.isView(body)) { return new TextDecoder().decode(new Uint8Array(body.buffer, body.byteOffset, Math.min(body.byteLength, MAX_TEXT))); }
-    if (body instanceof Blob) { return `[Blob: ${body.size} bytes]`; }
-    return '[Document]';
+    if (body instanceof ArrayBuffer) { return sample(new TextDecoder().decode(new Uint8Array(body, 0, Math.min(body.byteLength, MAX_BODY))), body.byteLength > MAX_BODY); }
+    if (ArrayBuffer.isView(body)) { return sample(new TextDecoder().decode(new Uint8Array(body.buffer, body.byteOffset, Math.min(body.byteLength, MAX_BODY))), body.byteLength > MAX_BODY); }
+    if (body instanceof Blob) { return sample(`[Blob: ${body.size} bytes]`, true); }
+    return sample('[Document]', true);
 }
 
-async function requestText(input: RequestInfo | URL, init?: RequestInit): Promise<string> {
-    if (init?.body instanceof Blob) { return (await init.body.slice(0, MAX_TEXT).text()).slice(0, MAX_TEXT); }
+async function requestText(input: RequestInfo | URL, init?: RequestInit): Promise<BodySample> {
+    if (init?.body instanceof Blob) { return sample(await init.body.slice(0, MAX_BODY).text(), init.body.size > MAX_BODY); }
     if (init?.body !== undefined && !(init.body instanceof ReadableStream)) { return bodyText(init.body); }
-    if (!(input instanceof Request) || !input.body) { return ''; }
-    const reader = input.clone().body?.getReader();
-    if (!reader) { return ''; }
+    const reader = init?.body instanceof ReadableStream ? init.body.getReader() : input instanceof Request ? input.clone().body?.getReader() : undefined;
+    if (!reader) { return sample(''); }
     const decoder = new TextDecoder();
     let result = '';
     let bytes = 0;
     try {
-        while (bytes < MAX_TEXT) {
+        while (bytes <= MAX_BODY) {
             const chunk = await reader.read();
             if (chunk.done) { break; }
-            const view = chunk.value.subarray(0, MAX_TEXT - bytes);
+            if (!(chunk.value instanceof Uint8Array)) { return sample(result, true); }
+            const view = chunk.value.subarray(0, MAX_BODY + 1 - bytes);
             result += decoder.decode(view, { stream: true });
             bytes += view.length;
         }
-        return (result + decoder.decode()).slice(0, MAX_TEXT);
+        return sample(result + decoder.decode(), bytes > MAX_BODY);
     } finally { void reader.cancel().catch(() => undefined); }
 }
 

@@ -5,11 +5,13 @@ import * as vscode from 'vscode';
 import { getNuiHtml } from './nuiHtml';
 import { createNuiPreviewServer } from './nuiPreviewServer';
 import { NuiPresetStore } from './nuiPresets';
+import { parseNuiScenario, type NuiScenario } from './nuiScenario';
+import { NuiPreviewReplay, readNuiScenarioFile, writeNuiScenarioFile } from './nuiScenarioHost';
 import { validNuiResource } from './nuiValidation';
 import { openResourceSource } from './resourceNavigation';
 import type { Resource, ResourceIndex } from './resources';
 import type { ResourceLocation } from './resourceDetailsTypes';
-import type { NuiMessage, NuiRequest, NuiView } from './nuiTypes';
+import type { NuiMessage, NuiReplayProgress, NuiRequest, NuiView } from './nuiTypes';
 
 type PreviewServer = Awaited<ReturnType<typeof createNuiPreviewServer>>;
 const NUI_RESOURCE_KEY = 'qbxLua.nuiPreview.resource';
@@ -33,16 +35,22 @@ export class NuiController implements vscode.Disposable {
     private choosing = false;
     private opening = false;
     private pickerCancellation: vscode.CancellationTokenSource | undefined;
+    private replay: NuiPreviewReplay | undefined;
+    private progress: NuiReplayProgress | undefined;
+    private scenarioDialog = false;
     private readonly sources = new Map<string, ResourceLocation>();
     private readonly store: NuiPresetStore;
     private readonly indexSubscription: vscode.Disposable;
     private readonly readyEmitter = new vscode.EventEmitter<string>();
     /** Signals that the isolated preview bridge actually loaded, for editor integration clients. */
     readonly onDidPreviewReady = this.readyEmitter.event;
+    private readonly scenarioEmitter = new vscode.EventEmitter<NuiReplayProgress>();
+    readonly onDidScenarioProgress = this.scenarioEmitter.event;
 
     constructor(private readonly extensionUri: vscode.Uri, private readonly workspaceState: vscode.Memento,
         private readonly request: NuiRequest, private readonly index: ResourceIndex,
-        private readonly createServer: typeof createNuiPreviewServer = createNuiPreviewServer) {
+        private readonly createServer: typeof createNuiPreviewServer = createNuiPreviewServer,
+        private readonly scenarioDialogs: Pick<typeof vscode.window, 'showOpenDialog' | 'showSaveDialog'> = vscode.window) {
         this.store = new NuiPresetStore(workspaceState);
         this.indexSubscription = index.onDidChange(() => {
             ++this.selectionGeneration;
@@ -72,6 +80,30 @@ export class NuiController implements vscode.Disposable {
         } catch (error) { this.report(error); }
     }
 
+    /** Explorer and palette replay use the nearest indexed manifest for the selected file. */
+    async replayScenarioFile(uri: vscode.Uri): Promise<void> {
+        if (this.disposed) { return; }
+        try {
+            if (!vscode.workspace.isTrusted) { throw new Error('Trust this workspace before replaying a NUI scenario.'); }
+            if (!(uri instanceof vscode.Uri) || uri.scheme !== 'file' || uri.authority || uri.query || uri.fragment
+                || !uri.path.toLowerCase().endsWith('.nui-scenario.json')) { throw new Error('Choose a local *.nui-scenario.json file.'); }
+            this.pickerCancellation?.cancel();
+            await this.index.ready;
+            const selection = ++this.selectionGeneration;
+            const resource = await this.index.owner(uri);
+            if (!resource) { throw new Error('Choose a scenario inside a FiveM resource in this workspace.'); }
+            const [file, folder] = await Promise.all([fs.realpath(uri.fsPath), fs.realpath(resource.folder.fsPath)]);
+            const relative = path.relative(folder, file);
+            if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) {
+                throw new Error('The scenario file is outside its resource folder.');
+            }
+            const scenario = await readNuiScenarioFile(uri, resource.name);
+            if (this.disposed || selection !== this.selectionGeneration || !vscode.workspace.isTrusted) { return; }
+            this.ensurePanel();
+            await this.load(resource, scenario);
+        } catch (error) { this.report(error); }
+    }
+
     /** Takes over a tab that VS Code restored after a window reload, for the resource it previewed. */
     async restore(panel: vscode.WebviewPanel): Promise<void> {
         await this.index.ready;
@@ -91,6 +123,7 @@ export class NuiController implements vscode.Disposable {
         this.panel = panel;
         const subscriptions = [
             panel.webview.onDidReceiveMessage((message: unknown) => { void this.handle(message).catch((error) => this.report(error)); }),
+            panel.onDidChangeViewState(() => { if (!panel.visible) { this.replay?.cancel('The preview tab was hidden.'); } }),
             panel.onDidDispose(() => {
                 subscriptions.forEach((item) => item.dispose());
                 if (this.panel === panel) { this.reset(); this.panel = undefined; this.resource = undefined; this.view = undefined; }
@@ -109,7 +142,7 @@ export class NuiController implements vscode.Disposable {
         this.panel.webview.html = getNuiHtml(script.toString(), randomBytes(16).toString('hex'), origin);
     }
 
-    private async load(resource: Resource): Promise<void> {
+    private async load(resource: Resource, scenario?: NuiScenario): Promise<void> {
         this.reset();
         const generation = this.generation;
         this.resource = resource;
@@ -118,6 +151,7 @@ export class NuiController implements vscode.Disposable {
         this.loading = true;
         this.html();
         this.post({ type: 'notice', message: 'Loading the resource UI and indexed Lua callbacks…' });
+        let completion: Promise<void> | undefined;
         try {
             const data = await this.request('qbx/nuiResource', { uri: resource.folder.toString() });
             if (!this.current(generation)) { return; }
@@ -141,7 +175,9 @@ export class NuiController implements vscode.Disposable {
                 }
             } else { notes.push('This resource has no literal ui_page. Lua callback navigation is still available.'); }
             if (!this.current(generation)) { return; }
+            if (scenario && !this.server) { throw new Error(`Cannot replay “${scenario.name}”. ${notes.join(' ')}`); }
             this.view = { resource: { name: data.resource.name, path: resource.folder.fsPath, uri: resource.folder.toString() },
+                replay: scenario,
                 uiPage: data.uiPage, frameUrl: this.server?.url ?? null, token: this.server?.token ?? null,
                 callbacks: data.callbacks.map((callback, index) => {
                     const id = `${generation}:callback:${index}`;
@@ -150,10 +186,24 @@ export class NuiController implements vscode.Disposable {
                 }), notes, presets, truncated: data.truncated };
             this.html(this.server?.origin);
             if (this.panel) { this.panel.title = `${data.resource.name} — NUI Preview`; }
+            if (scenario && this.server) {
+                this.replay = new NuiPreviewReplay(scenario, this.server.token, (message) => this.post(message), (progress) => {
+                    this.scenarioEmitter.fire(progress);
+                    if (!this.current(generation) || !this.view) { return; }
+                    this.progress = progress;
+                    if (progress.state !== 'running') {
+                        this.view = { ...this.view, replay: undefined };
+                        this.replay = undefined;
+                    }
+                    this.post(progress);
+                });
+                completion = this.replay.run();
+            }
             this.post({ type: 'state', data: this.view });
         } catch (error) {
             if (this.current(generation)) { this.post({ type: 'error', message: error instanceof Error ? error.message : String(error) }); }
         } finally { if (this.current(generation)) { this.loading = false; } }
+        await completion;
     }
 
     private async choose(): Promise<void> {
@@ -185,13 +235,21 @@ export class NuiController implements vscode.Disposable {
             const status = this.status;
             if (this.view) { this.post({ type: 'state', data: this.view }); }
             if (status) { this.post(status); }
+            if (this.progress) { this.post(this.progress); }
             return;
         }
         if (message.type === 'chooseResource') { await this.choose(); return; }
         if (message.type === 'reload') { if (this.resource && !this.loading) { await this.load(this.resource); } return; }
         if (!this.view || this.loading) { return; }
         if (message.type === 'previewReady') {
-            if (this.server && message.token === this.server.token) { this.readyEmitter.fire(this.view.resource.uri); }
+            if (this.server && message.token === this.server.token) {
+                this.replay?.ready();
+                this.readyEmitter.fire(this.view.resource.uri);
+            }
+            return;
+        }
+        if (typeof message.type === 'string' && message.type.startsWith('scenario')) {
+            if (this.server && message.token === this.server.token) { await this.scenarioAction(message, this.server.token); }
             return;
         }
         const generation = this.generation;
@@ -214,10 +272,60 @@ export class NuiController implements vscode.Disposable {
         }
     }
 
+    private async scenarioAction(message: Record<string, unknown>, token: string): Promise<void> {
+        const resource = this.resource;
+        if (!resource) { return; }
+        if (message.type === 'scenarioFrameLost' || message.type === 'scenarioCancel') {
+            this.replay?.cancel(message.type === 'scenarioCancel' ? 'Stopped by the developer.' : 'The preview frame was reloaded.');
+        } else if (message.type === 'scenarioOverflow') {
+            this.replay?.fail('Preview activity exceeded 100 events per second. The callback sequence is incomplete.');
+        } else if (message.type === 'scenarioAck' && Number.isSafeInteger(message.id)
+            && (message.error === undefined || typeof message.error === 'string')) {
+            this.replay?.acknowledge(message.id as number, message.error?.slice(0, 2048));
+        } else if (message.type === 'scenarioCallback' && this.replay && record(message.callback)) {
+            const { name, request, response, requestTruncated, responseTruncated } = message.callback;
+            if (typeof name === 'string' && name.length <= 256 && typeof request === 'string' && request.length <= 65_536
+                && typeof response === 'string' && response.length <= 65_536) {
+                this.replay.callback({ name, request, response, requestTruncated: requestTruncated === true, responseTruncated: responseTruncated === true });
+            }
+        } else if (!this.replay && !this.scenarioDialog) {
+            if (message.type === 'scenarioReplay' && typeof message.text === 'string') {
+                await this.load(resource, parseNuiScenario(message.text, resource.name));
+                return;
+            }
+            if (message.type !== 'scenarioOpen' && message.type !== 'scenarioSave') { return; }
+            const generation = this.generation;
+            const current = () => this.current(generation) && vscode.workspace.isTrusted;
+            this.scenarioDialog = true;
+            const filters = { 'NUI scenario': ['nui-scenario.json'] };
+            try {
+                if (message.type === 'scenarioOpen') {
+                    const files = await this.scenarioDialogs.showOpenDialog({ defaultUri: resource.folder, title: 'Open NUI scenario', filters, canSelectMany: false });
+                    if (!files?.length || !current()) { return; }
+                    const scenario = await readNuiScenarioFile(files[0], resource.name);
+                    if (current()) { this.post({ type: 'scenarioOpened', token, scenario }); }
+                } else if (typeof message.text === 'string') {
+                    const scenario = parseNuiScenario(message.text, resource.name);
+                    const stem = scenario.name.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'scenario';
+                    const file = await this.scenarioDialogs.showSaveDialog({ title: 'Save NUI scenario', filters,
+                        defaultUri: vscode.Uri.joinPath(resource.folder, `${stem}.nui-scenario.json`) });
+                    if (!file || !current()) { return; }
+                    await writeNuiScenarioFile(file, scenario);
+                    if (current()) { this.post({ type: 'notice', message: `Saved ${path.basename(file.fsPath)}.` }); }
+                }
+            } finally { this.scenarioDialog = false; }
+        }
+    }
+
     private current(generation: number): boolean { return !this.disposed && generation === this.generation; }
-    private reset(): void { ++this.generation; ++this.selectionGeneration; this.server?.dispose(); this.server = undefined; this.sources.clear(); this.loading = false; this.status = undefined; this.pickerCancellation?.cancel(); }
+    private reset(): void {
+        ++this.generation; ++this.selectionGeneration;
+        this.replay?.cancel('The preview was reloaded or closed.'); this.replay = undefined; this.progress = undefined;
+        this.server?.dispose(); this.server = undefined; this.sources.clear(); this.loading = false; this.status = undefined; this.pickerCancellation?.cancel();
+    }
     private post(message: NuiMessage): void {
-        this.status = message.type === 'state' ? undefined : message;
+        if (message.type === 'state') { this.status = undefined; }
+        else if (message.type === 'notice' || message.type === 'error') { this.status = message; }
         if (!this.disposed && this.panel) { void this.panel.webview.postMessage(message); }
     }
     private report(error: unknown): void {
@@ -227,5 +335,5 @@ export class NuiController implements vscode.Disposable {
             else { void vscode.window.showErrorMessage(`NUI Preview: ${message}`); }
         }
     }
-    dispose(): void { this.disposed = true; this.reset(); this.panel?.dispose(); this.indexSubscription.dispose(); this.readyEmitter.dispose(); }
+    dispose(): void { this.disposed = true; this.reset(); this.panel?.dispose(); this.indexSubscription.dispose(); this.readyEmitter.dispose(); this.scenarioEmitter.dispose(); }
 }

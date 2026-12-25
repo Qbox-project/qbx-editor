@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FiveM NUI scenario",
+  "description": "Steps to replay against a resource's local NUI preview.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "resource", "name", "steps"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "resource": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$", "description": "The resource folder containing this scenario." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$" },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "oneOf": [
+          {
+            "title": "Send a message to the UI",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "message"],
+            "properties": { "type": { "const": "sendMessage" }, "message": { "description": "JSON delivered to the UI's message handler." } }
+          },
+          {
+            "title": "Set mock callback responses",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "mocks"],
+            "properties": {
+              "type": { "const": "setMocks" },
+              "mocks": { "type": "object", "maxProperties": 100, "propertyNames": { "$ref": "#/definitions/callbackName" }, "description": "Callback names mapped to their JSON responses." }
+            }
+          },
+          {
+            "title": "Click a UI element",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "selector"],
+            "properties": {
+              "type": { "const": "click" },
+              "selector": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f]+$", "description": "CSS selector that identifies one element in the preview." }
+            }
+          },
+          {
+            "title": "Expect a callback",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "name"],
+            "properties": {
+              "type": { "const": "expectCallback" },
+              "name": { "$ref": "#/definitions/callbackName" },
+              "request": { "description": "Expected JSON request body, if checked." },
+              "response": { "description": "Expected JSON response body, if checked." },
+              "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 30000, "default": 3000 }
+            }
+          },
+          {
+            "title": "Wait",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "ms"],
+            "properties": {
+              "type": { "const": "delay" },
+              "ms": { "type": "integer", "minimum": 0, "maximum": 30000 }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "callbackName": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" }
+  }
+}

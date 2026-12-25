@@ -337,6 +337,13 @@
         "icon": "$(browser)"
       },
       {
+        "command": "qbxLua.replayNuiScenario",
+        "title": "%command.replayNuiScenario.title%",
+        "category": "FiveM",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(play)"
+      },
+      {
         "command": "qbxLua.openProfilerCapture",
         "title": "%command.openProfilerCapture.title%",
         "category": "FiveM",
@@ -566,8 +573,13 @@
       ],
       "explorer/context": [
         {
+          "command": "qbxLua.replayNuiScenario",
+          "when": "isWorkspaceTrusted && resourceScheme == file && resourceFilename =~ /\\.nui-scenario\\.json$/i",
+          "group": "navigation@57"
+        },
+        {
           "command": "qbxLua.openProfilerCapture",
-          "when": "resourceScheme == file && resourceExtname == .json",
+          "when": "resourceScheme == file && resourceExtname == .json && !(resourceFilename =~ /\\.nui-scenario\\.json$/i)",
           "group": "navigation@58"
         },
         {
@@ -870,6 +882,10 @@
       }
     ],
     "jsonValidation": [
+      {
+        "fileMatch": "**/*.nui-scenario.json",
+        "url": "./data/nui-scenario.schema.json"
+      },
       {
         "fileMatch": [
           "**/.vscode/qbx-lua-snippets.json",

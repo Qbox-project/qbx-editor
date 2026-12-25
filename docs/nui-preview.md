@@ -72,6 +72,37 @@ matching indexed callback. When several handlers share a name, their source
 paths identify each choice. The **Lua callbacks** filter also finds handlers
 directly by name or source file.
 
+## Share and replay a scenario
+
+Give the scenario a name. Choose **Record**, send a message, click the relevant
+controls in your UI, and stop recording. Review the steps and use **Save as…**
+to place the file inside the resource. **Replay** starts the sequence in a fresh
+preview. The same file can be committed and replayed from Explorer.
+
+For example, an inventory UI with a button named `move-item` could check that
+the button calls `moveItem` and receives a rejected response. Replace the
+message, selector, and payloads below with those your UI actually uses.
+
+```json
+{
+  "version": 1,
+  "resource": "inventory",
+  "name": "Move into a full slot",
+  "steps": [
+    { "type": "setMocks", "mocks": { "moveItem": { "ok": false, "reason": "full" } } },
+    { "type": "sendMessage", "message": { "action": "openInventory", "slot": 4 } },
+    { "type": "click", "selector": "#move-item" },
+    { "type": "expectCallback", "name": "moveItem", "request": { "slot": 4 }, "response": { "ok": false, "reason": "full" } }
+  ]
+}
+```
+
+The `resource` field names the resource folder. A click selector must identify
+one element. Callback expectations compare the observed request and response as
+JSON, so object key order is immaterial. Omit either field to check only what
+matters for that step. The callback timeout defaults to 3,000 ms and can be set
+with `timeoutMs`. **Cancel replay** stops the current run.
+
 ## When a preview cannot load
 
 Check the resource notes beneath the preview. The `ui_page` must be a local,

@@ -21,6 +21,7 @@ import { runAssetGitDiffHostTests } from './assetGitDiffHost';
 import { runAssetEditionHostTests } from './assetEditionHost';
 import { runProfilerHostTests } from './profilerHost';
 import { runSoundTraceHostTests } from './soundTraceHost';
+import { runNuiScenarioHostTests } from './nuiScenarioHost';
 import { runGxt2HostTests } from './gxt2Host';
 import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
@@ -75,6 +76,7 @@ const tests: Test[] = [
     ['runtime logs and workspace health editor integration', runRuntimeToolsTests],
     ['Development tools: FiveM profiler capture and comparison', runProfilerHostTests],
     ['NUI presets, resource lifecycle and real editor preview', runNuiToolsTests],
+    ['Development tools: portable NUI scenario recording and replay', runNuiScenarioHostTests],
     ['Lua utility calculations, conversion and editor insertion', runLuaUtilitiesTests],
     ['Structured assistant tools and editor API', () => runAssistantToolsTests({ packaged: false })],
     ['Asset browser resource lifecycle and real editor rendering', runAssetHostTests],

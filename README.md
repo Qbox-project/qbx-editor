@@ -362,6 +362,12 @@ the current workspace. Loading a preset fills the fields without sending or
 applying them; **Delete** explicitly removes it. Presets are extension workspace
 state, not project files.
 
+To share a sequence, use **Record** in the preview, exercise the UI, stop the
+recording, and choose **Save as…**. Commit the `*.nui-scenario.json` file inside
+the resource. A teammate can right-click it and choose **FiveM: Replay NUI
+Scenario**. Replay starts in a fresh preview and identifies the failing step
+when an expected callback times out or returns different JSON.
+
 The preview runs browser UI scripts without a game runtime or Lua execution.
 Assets must be in the local UI directory; external/CDN URLs, game assets and
 other resources' assets are unsupported. A page's existing Content Security

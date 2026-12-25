@@ -350,6 +350,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
         vscode.commands.registerCommand('qbxLua.workspaceHealth', async () => (await healthController())?.show()),
         vscode.commands.registerCommand('qbxLua.showOutput', () => output.show()),
         vscode.commands.registerCommand('qbxLua.openNuiPreview', async (uri?: unknown) => (await nuiController())?.show(await resourceTarget(uri))),
+        vscode.commands.registerCommand('qbxLua.replayNuiScenario', async (uri?: unknown) => {
+            const controller = await nuiController();
+            if (!controller) { return; }
+            const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Replay NUI Scenario', { 'NUI scenario': ['json'] }, /\.nui-scenario\.json$/i);
+            if (target) { await controller.replayScenarioFile(target); }
+        }),
         vscode.workspace.onDidChangeConfiguration((event) => {
             const needsRestart = event.affectsConfiguration(`${CONFIG_SECTION}.server.path`) || event.affectsConfiguration(`${CONFIG_SECTION}.library`);
             if (needsRestart && starting) {

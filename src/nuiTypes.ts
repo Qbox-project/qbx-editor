@@ -1,4 +1,5 @@
 import type { ResourceIdentity, ResourceLocation } from './resourceDetailsTypes';
+import type { NuiScenario, NuiScenarioAction, NuiScenarioCallback } from './nuiScenario';
 
 export interface NuiResource {
     resource: ResourceIdentity;
@@ -18,10 +19,23 @@ export interface NuiView {
     truncated: number;
     notes: string[];
     presets: NuiPreset[];
+    replay?: NuiScenario;
 }
-export type NuiMessage = { type: 'state'; data: NuiView } | { type: 'notice' | 'error'; message: string };
+export interface NuiReplayProgress {
+    type: 'scenarioProgress';
+    token: string;
+    state: 'running' | 'passed' | 'failed' | 'cancelled';
+    message: string;
+}
+export type NuiMessage = { type: 'state'; data: NuiView } | { type: 'notice' | 'error'; message: string }
+    | { type: 'scenarioOpened'; token: string; scenario: NuiScenario }
+    | { type: 'scenarioStep'; token: string; id: number; step: NuiScenarioAction }
+    | NuiReplayProgress;
 export type NuiAction = { type: 'ready' | 'chooseResource' | 'reload' }
     | { type: 'openSource'; id: string }
     | { type: 'savePreset'; preset: NuiPreset }
     | { type: 'deletePreset'; name: string }
-    | { type: 'previewReady'; token: string };
+    | { type: 'previewReady' | 'scenarioOpen' | 'scenarioCancel' | 'scenarioFrameLost' | 'scenarioOverflow'; token: string }
+    | { type: 'scenarioSave' | 'scenarioReplay'; token: string; text: string }
+    | { type: 'scenarioCallback'; token: string; callback: NuiScenarioCallback }
+    | { type: 'scenarioAck'; token: string; id: number; error?: string };
