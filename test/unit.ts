@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { runAnimDataTests } from './suite/animData';
 import { runAssetTests } from './suite/assets';
+import { runAudioRelTests } from './suite/audioRel';
 import { runAssistantToolsTests } from './suite/assistantTools';
 import { runCheckTests } from './suite/checks';
 import { runLuaUtilitiesCoreTests } from './suite/luaUtilities';
@@ -29,6 +30,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['NUI local asset serving, isolation and lifetime', runNuiPreviewServerTests],
     ['Lua utility calculations and conversion', runLuaUtilitiesCoreTests],
     ['Asset formats, texture decoding and bounded inventory', runAssetTests],
+    ['Audio dictionaries, wave references and record additions', async () => runAudioRelTests()],
     ['Texture editing: PNG input, mip levels, encodings and dictionary writing', runTextureEditTests],
     ['Map data decoding, XML export, world placement and Lua snippets', runMapDataTests],
     ['Model and collision decoding', runModelDataTests],

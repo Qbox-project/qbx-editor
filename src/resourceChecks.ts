@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { inspectResourceHeader } from './assetFormats';
 import { assetGlobMatches } from './assetInventory';
+import { AUDIO_REL_SUFFIXES, compiledAudioPath } from './audioPaths';
 import { manifestValues, parseManifest, type ManifestEntry, type ManifestValue } from './manifestLite';
 import { parseXml, type XmlElement } from './xmlLite';
 
@@ -60,7 +61,6 @@ export const DATA_FILE_TYPES = [
     'VFXVEHICLEINFO_FILE', 'VFXWEAPONINFO_FILE', 'WEAPON_ANIMATIONS_FILE', 'WEAPON_METADATA_FILE', 'WEAPON_SHOP_INFO', 'WEAPONCOMPONENTSINFO_FILE',
     'WEAPONFX_FILE', 'WEAPONINFO_FILE', 'ZONEBIND_FILE',
 ];
-const AUDIO_SUFFIXES: Record<string, string> = { AUDIO_GAMEDATA: '151.rel', AUDIO_SOUNDDATA: '54.rel', AUDIO_SYNTHDATA: '10.rel', AUDIO_DYNAMIXDATA: '15.rel', AUDIO_SPEECHDATA: '4.rel' };
 
 interface ResourceFile { path: string; size: number }
 
@@ -203,7 +203,7 @@ export async function checkResource(target: CheckTarget): Promise<{ findings: Ch
                 report('warning', 'data file', `'${unsent[0]}' is a data_file but no files entry sends it to clients, so the game never loads it.`, target.manifest, declared.line);
             }
             if (!/\.(meta|xml)$/i.test(declared.text)) { continue; }
-            for (const file of matched.slice(0, 64)) {
+            for (const file of matched.filter((name) => /\.(meta|xml)$/i.test(name)).slice(0, 64)) {
                 const meta = await readMeta(absolute(file), (message) => report('error', 'data file', message, absolute(file)));
                 if (meta) { metas.set(type.text.toUpperCase(), [...(metas.get(type.text.toUpperCase()) ?? []), meta]); }
             }
@@ -243,8 +243,11 @@ function dataFileMatches(type: string, declared: ManifestValue, paths: readonly 
         return paths.filter((file) => file.toLowerCase().startsWith(`${clean.replace(/\/$/, '')}/`)).slice(0, 1);
     }
     if (type.startsWith('AUDIO_')) {
-        const suffix = AUDIO_SUFFIXES[type];
-        return paths.filter((file) => file.toLowerCase() === clean || (suffix !== undefined && file.toLowerCase() === clean + suffix) || file.toLowerCase().startsWith(`${clean}.`) || (suffix === undefined && file.toLowerCase().startsWith(clean)));
+        const compiled = compiledAudioPath(type, declared.text);
+        if (compiled) { return [...matching(declared.text), ...matching(compiled)]; }
+        const unknownType = !AUDIO_REL_SUFFIXES.has(type);
+        return paths.filter((file) => file.toLowerCase() === clean || file.toLowerCase().startsWith(`${clean}.`)
+            || (unknownType && file.toLowerCase().startsWith(clean)));
     }
     return type === 'RPF_FILE' ? undefined : matching(declared.text);
 }

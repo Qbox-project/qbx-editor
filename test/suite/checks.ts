@@ -98,6 +98,21 @@ const tests: Test[] = [
         assert.equal(similarDataFileType('handling_file'), undefined);
         assert.equal(similarDataFileType('MY_OWN_RESOURCE_DATA'), undefined);
     }],
+    ['audio declarations resolve the REL version for their data type and skip binary XML parsing', () => temporary(async (root) => {
+        await write(root, {
+            'fxmanifest.lua': [
+                "files { 'sfx/*.rel', 'waves.xml/*.awc' }",
+                "data_file 'AUDIO_SOUNDDATA' 'sfx/tone.dat'",
+                "data_file 'AUDIO_GAMEDATA' 'sfx/tone.dat'",
+                "data_file 'AUDIO_WAVEPACK' 'waves.xml'",
+            ].join('\n'),
+            'sfx/tone.dat54.rel': Buffer.alloc(32),
+            'waves.xml/tones.awc': Buffer.alloc(32),
+        });
+        const { findings } = await checkResources([{ name: 'audio', root, manifest: path.join(root, 'fxmanifest.lua') }]);
+        assert.equal(findings.length, 1, findings.map((finding) => finding.message).join('\n'));
+        assert.match(findings[0].message, /AUDIO_GAMEDATA.*matches no file/);
+    })],
     ['vehicle metadata is checked against itself, the streamed files and the other resources', () => temporary(async (root) => {
         await write(root, {
             'addon_car/fxmanifest.lua': [
