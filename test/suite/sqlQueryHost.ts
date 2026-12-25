@@ -11,10 +11,24 @@ async function waitFor(description: string, probe: () => boolean | Promise<boole
     }
 }
 
+/** VS Code on Linux never watches a folder created inside another before that one is watched. */
+async function watchedFolders(root: vscode.Uri, folders: string[]): Promise<void> {
+    const created = new Set<string>();
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(root, '**'), false, true, true);
+    const subscription = watcher.onDidCreate(uri => created.add(uri.fsPath));
+    try {
+        for (const folder of folders) {
+            const target = vscode.Uri.file(folder).fsPath;
+            await fs.mkdir(folder);
+            await waitFor('the watcher to report ' + folder, () => created.has(target));
+        }
+    } finally { subscription.dispose(); watcher.dispose(); }
+}
+
 export async function runSqlQueryHostTests(): Promise<void> {
     await vscode.extensions.getExtension('qbox.qbx-lua')!.activate();
     const root = vscode.workspace.workspaceFolders![0].uri;
-    const directory = await fs.mkdtemp(path.join(root.fsPath, 'qbx-sql-host-'));
+    const directory = path.join(root.fsPath, 'qbx-sql-host-' + Date.now().toString(36));
     const file = (name: string) => vscode.Uri.file(path.join(directory, name));
     const lua = file('[scripts]/consumer/server.lua'), schema = file('db/schema.lua'), migration = file('migrations/base.sql');
     const savedLua = file('consumer-copy.lua'), renamed = file('migrations/renamed.sql');
@@ -55,7 +69,7 @@ export async function runSqlQueryHostTests(): Promise<void> {
         });
     }
     try {
-        await Promise.all([lua, schema, migration].map(uri => fs.mkdir(path.dirname(uri.fsPath), { recursive: true })));
+        await watchedFolders(root, [directory, ...['[scripts]', '[scripts]/consumer', 'db', 'migrations'].map(name => path.join(directory, name))]);
         const manifest = "fx_version 'cerulean'\ngame 'gta5'\nserver_script '*.lua'\n";
         const escrow = Buffer.alloc(1024 * 1024 + 8, 0xff);
         escrow.write('FXAP');
