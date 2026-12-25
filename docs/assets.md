@@ -19,7 +19,14 @@ Use **Assets** to search paths, names, decimal hashes or `0x` hashes, then narro
 | YMAP, YTYP | Inventory, name/hash lookup and header metadata here; **Open file** shows entities, interiors and coordinates in the [map viewer](map-viewer.md). |
 | YDR, YDD, YFT, YBN | Inventory, name/hash lookup and header metadata here; **Open file** shows a 3D preview in the [model viewer](model-viewer.md). |
 | YCD | Inventory, name/hash lookup and header metadata here; **Open file** lists and plays the dictionary's clips in the [animation dictionary viewer](animation-viewer.md). |
-| YMT, YNV, YND, YPT, YLD, AWC | Inventory, name/hash lookup, file size and available container header metadata. No navigation mesh, particle or audio-bank decoder is implemented. |
+| YMT | **Open file** shows the metadata as XML. Use **Open as XML** to search and save decoded binary metadata, or **Edit XML source** for text files. |
+| YMF | **Open file** shows map dependencies, texture bindings and interior bounds in binary manifests and XML exports. |
+| Audio DAT and DATNN.REL | **Open file** shows the audio record index. Duplicate an entry or add a DAT54 Simple Sound. Manifest references to logical `.dat` files link to the corresponding compiled REL. |
+| AWC v1 | Preview mono PCM and ADPCM effects. Import a mono 16-bit PCM WAV into a supported little-endian SFX bank. Interleaved banks expose channel metadata. Streams with explicit loops, trim boundaries or sample markers can be previewed, but the editor blocks replacement to preserve those settings. |
+| YPT, RSC7 v68 and v71 | Open the particle dictionary to inspect effects, emitters and texture references, and copy a CfxLua playback snippet. |
+| YNV, RSC7 v2 and YND, RSC7 v1 | Open the top-down viewer to inspect navigation polygons, neighboring tiles, road nodes, links and lane counts. Add a path overlay in a YMAP or path viewer. |
+| GXT2 | Open the text dictionary to search, edit or add entries. Compare a second language by label hash. |
+| YLD | Inventory, name/hash lookup, file size and available container header metadata. |
 | RSC8 or FXAP | Explicit format/support status. RSC8 payloads and encrypted asset-escrow content are not decoded. |
 
 RSC8 is a container family, **not a synonym for GTA V Enhanced**. The supported Gen9 YTD layout uses RSC7 version 5. An identified layout does not guarantee an asset will work with a particular game build.

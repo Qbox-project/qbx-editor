@@ -52,9 +52,16 @@ The language server is included. You can work on a single resource or an entire
 | server.cfg support | Complete commands, variables and resource names, and check what a server starts against the resources beside it. |
 | Lua utilities | Calculate joaat hashes, pick RGB/hex colors, and convert JSON into an editable Lua table. |
 | Resource assets | Browse files, preview supported media and GTA textures, and inspect asset references and manifest issues. |
+| Audio editor | Search a GTA audio dictionary, copy an entry under a new name, or add a DAT54 wave reference. |
+| AWC wave banks | Preview a sound effect, add or replace a stream from a WAV, and select a bank stream from DAT54. |
+| Particle dictionaries | Inspect YPT effects, emitters and texture references. Copy Lua for the selected effect. |
+| Navigation and road paths | Inspect YNV polygons and YND nodes, follow links and overlay nearby path files on a YMAP. |
+| GXT2 text dictionaries | Search and edit labels, add entries, and compare two language files by hash. |
 | Map viewer | Click a `.ymap` or `.ytyp` to read entities, interiors, rooms and car generators, pick points on a top-down map and copy coordinates as Lua. |
+| Map manifest viewer | Inspect the dependencies and other entries in `_manifest.ymf` or a `.ymf.xml` export. |
 | Model viewer | Open a `.ydr`, `.ydd` or `.yft` in 3D, inspect embedded textures and export them as PNG. Open a `.ybn` to see the collision mesh. |
 | Animation dictionaries | Click a `.ycd` to play its clips on a skeleton and copy the Lua that plays one. |
+| YMT metadata | Open a `.ymt` to inspect its XML and save an XML copy of supported binary metadata. |
 | Texture viewer and editor | Click a `.ytd` or `.dds` to preview every texture and copy names. Replace, add or delete textures of a `.ytd` from PNG files; mip levels and compression are done for you. |
 | FiveM sidebar | Find the resources of your workspace and every tool behind one Activity Bar icon. |
 | Coding assistant tools | Query resource information, diagnostics, symbol references and FiveM documentation through VS Code or MCP. |
@@ -372,6 +379,19 @@ encrypted formats are identified explicitly. The browser also checks literal
 manifest declarations and explains incomplete scan coverage. See the
 [asset guide](docs/assets.md) for format support, limits and health checks.
 
+## Inspect YMT metadata
+
+Click a `.ymt` file or choose **FiveM: Open YMT Viewer** from the Command Palette
+or the FiveM sidebar. The viewer identifies the format and shows an XML preview.
+For binary metadata, choose **Open as XML** to search the complete document in
+VS Code. Use **Save As** to export it, for example as `ped.ymt.xml`. For a
+`.ymt` containing XML text, **Edit XML source** opens the original file.
+Files ending in `.ymt.xml` open directly in the XML editor.
+
+The viewer reads text XML, RSC7 META, RBF0 and PSO files with embedded schemas.
+PSO fields the reader cannot interpret are marked in the inspection XML. Input
+is limited to 64 MiB, with a 32 MiB input limit for text XML and PSO.
+
 ## Read maps and grab interior coordinates
 
 Click a `.ymap` or `.ytyp` file, or run **FiveM: Open Map Viewer**. Binary and XML
@@ -387,6 +407,16 @@ Lua table, a room as an `ox_lib` box zone, or the `GetInteriorAtCoords` lookup. 
 resource's asset files and from name lists you add with **FiveM: Add Asset Name
 List**. See the [map viewer guide](docs/map-viewer.md).
 
+## Inspect a map manifest
+
+Open a binary PSO `.ymf` such as `stream/_manifest.ymf` to inspect map and
+archetype dependencies, HD texture bindings and interior bounds. Choose a group
+to inspect its entries and use **Next** for longer tables. Names absent from
+the binary's string tables appear as hashes. The viewer is read-only and
+refreshes when the file changes on disk. A `.ymf.xml` export opens as text.
+Use **FiveM: Open Map Manifest Viewer** in the Command Palette or Explorer to
+inspect it as a table. Both formats have a 32 MiB input limit.
+
 ## Preview models and collision in 3D
 
 Click a `.ydr`, `.ydd`, `.yft` or `.ybn` file, or run **FiveM: Open Model
@@ -396,6 +426,54 @@ embedded images, check the alpha channel or export a full-size PNG. The 3D view
 also looks for diffuse textures in the resource's texture dictionaries. Collision
 files are coloured by surface type. Legacy and Gen9 (GTA V Enhanced) model layouts
 are both supported. See the [model viewer guide](docs/model-viewer.md).
+
+## Edit audio dictionaries
+
+Click a compiled audio dictionary such as `example_sounds.dat54.rel` or
+`example_game.dat151.rel`. For a binary audio dictionary named simply `.dat`,
+right-click it and choose **FiveM: Open Audio Editor**.
+
+Search by name, hash or record type. Select a record and choose **Add from
+selection** to copy its fields and references under a new name or hexadecimal
+hash. In DAT54, **Add simple sound** creates a record for a stream in an existing
+wave container. Enter the container path, stream name or hash, and wave slot.
+The audio samples live in the AWC wave pack. Scripts that play a sound through a
+sound set still need the corresponding event mapping.
+
+Use the usual Save, Save As, Undo and Redo commands. The binary index stores
+hashes. Configured asset name lists can supply display names after reopening.
+DAT4 speech and configuration dictionaries open read-only.
+
+## Work with wave banks
+
+Open an `.awc` and select a stream to preview a mono PCM or ADPCM sound effect.
+Use **Add WAV…** or **Replace with WAV…** to import a mono 16-bit PCM WAV into a
+supported little-endian SFX bank. Save the bank before referring to a new
+stream from another file. Interleaved banks expose their channel metadata.
+
+In a DAT54 dictionary, choose **Add from wave bank…** to select a bank mounted
+by the resource's `AUDIO_WAVEPACK` declaration, then pick its stream. AWC stores
+only the low 29 bits of the stream hash. When the full identity is unknown,
+enter the stream name or the full eight-digit REL hash. For an existing Simple
+Sound, select the entry to preview the wave or jump to its bank.
+
+## Inspect particles and paths
+
+Open a `.ypt`, choose an effect and inspect its emitters and textures. **Copy
+CfxLua snippet** uses the dictionary and effect names for the selected playback
+mode.
+
+Open a `.ynv` to pick a pedestrian polygon and follow its neighbors, or a
+`.ynd` to pick a road node and inspect its links and lane counts. In a map or
+path viewer, use **Add overlay** to load another file from the resource. Loading
+adjacent tiles makes their cross-tile links navigable.
+
+## Edit text dictionaries
+
+Open a `.gxt2` and search its text or hexadecimal label hashes. Edit a
+translation or choose **Add entry** to enter a label or hash and its text.
+**Compare language…** opens a second dictionary alongside the current entries
+and counts missing, extra and changed translations. Save edits with **Ctrl+S**.
 
 ## Find animation names
 
@@ -661,7 +739,7 @@ for everything about resources and game files.
 
 Search for **FiveM: Create Resource** to open the resource creation wizard.
 **FiveM: Browse Resource Assets** opens asset previews and checks;
-**FiveM: Open Map Viewer**, **FiveM: Open Model Viewer** and **FiveM: Open Animation Dictionary** open a game file you pick;
+**FiveM: Open Map Viewer**, **FiveM: Open Map Manifest Viewer**, **FiveM: Open Model Viewer** and **FiveM: Open Animation Dictionary** open a game file you pick;
 **FiveM: Check Resource Data** and **FiveM: Show Locale Matrix** open the check reports;
 **FiveM: Show Coding Assistant Setup** opens the VS Code/API/MCP guide and
 **FiveM: Copy MCP Configuration** copies the configuration for an assistant.
