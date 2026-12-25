@@ -49,6 +49,7 @@ window.addEventListener('message', async event => {
         field('scenario-name', 'Checkout');
         byId('scenario-save').click();
     } else if (command === 'openAndReplay') {
+        await until(() => byId('notice').textContent.includes('Saved Checkout'));
         field('mocks', '{"getPlayer":{"label":"manual"}}');
         byId('apply-mocks').click();
         field('scenario-steps', '[]');
