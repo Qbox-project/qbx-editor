@@ -25,11 +25,17 @@ async function exercise(panel: vscode.WebviewPanel, writer: vscode.TextDocument)
         window.addEventListener('message', receive);
     });
     const state = predicate => wait(message => message?.type === 'state' && message.data.phase === 'ready' && predicate(message.data)).then(message => message.data);
-    const click = async (target, predicate) => { check(target, 'Missing button'); const result = state(predicate); target.click(); return result; };
+    // A late file event refreshes the explorer, which then ignores actions on the outdated view.
+    const repeat = async (act, done, finished = () => false) => {
+        const again = ({data}) => { if (data?.type === 'state' && data.data.phase === 'ready' && !finished(data.data)) act(); };
+        window.addEventListener('message', again);
+        try { act(); return await done; } finally { window.removeEventListener('message', again); }
+    };
+    const click = (target, predicate) => repeat(() => { const button = target(); check(button, 'Missing button'); button.click(); }, state(predicate), predicate);
     const findKey = label => Array.from(byId('results').querySelectorAll('button')).find(b => b.firstElementChild.textContent === label);
     const search = async text => {
-        const ready = state(v => v.query === text), input = byId('search');
-        input.value = text; input.dispatchEvent(new Event('input')); return ready;
+        const input = byId('search'), matches = v => v.query === text;
+        return repeat(() => { input.value = text; input.dispatchEvent(new Event('input')); }, state(matches), matches);
     };
     const source = () => Array.from(byId('locations').querySelectorAll('tr')).find(tr =>
         tr.textContent.includes('explicit true') && tr.textContent.includes('server'))?.querySelector('button');
@@ -40,31 +46,30 @@ async function exercise(panel: vscode.WebviewPanel, writer: vscode.TextDocument)
     }
     check(view.selected.count === 4 && view.locations.total === 5 && view.dynamicCount === 1, 'Literal hits, all-key handlers and dynamic keys must stay distinguishable');
     await search('DYNAMIC');
-    await click(findKey('Dynamic keys'), v => v.selected?.kind === 'dynamic');
+    await click(() => findKey('Dynamic keys'), v => v.selected?.kind === 'dynamic');
     check(byId('locations').textContent.includes('GlobalState') && byId('coverage').textContent.includes('runtime'), 'Dynamic-key evidence');
     await search('no-such-state-bag');
     check(!byId('keys-empty').hidden, 'Empty search results');
     await search('cuff');
-    view = await click(findKey('isCuffed'), v => v.selected?.label === 'isCuffed');
+    view = await click(() => findKey('isCuffed'), v => v.selected?.label === 'isCuffed');
     const oldGeneration = view.generation, oldId = view.locations.rows.find(r => r.replication === 'explicit true').id;
     const dirty = wait(message => message?.type === 'dirtyComplete');
     testBridge.postMessage({type:'stateBagTestDirty'}); await dirty;
-    await click(source(), v => v.error?.includes('Save the current Lua editor'));
+    await click(source, v => v.error?.includes('Save the current Lua editor'));
     const refreshed = state(v => v.generation > oldGeneration && v.locations.rows.some(r => r.replication === 'explicit true' && r.line === 2));
     testBridge.postMessage({type:'stateBagTestSave'});
     view = await refreshed;
     check(view.selected.label === 'isCuffed' && view.query === 'cuff', 'Keep selected key and search after saving');
     const savedGeneration = view.generation;
-    view = await click(byId('refresh'), v => v.generation > savedGeneration && v.selected?.label === 'isCuffed');
+    view = await click(() => byId('refresh'), v => v.generation > savedGeneration && v.selected?.label === 'isCuffed');
     testBridge.postMessage({type:'openSource', id:oldId, generation:oldGeneration});
     testBridge.postMessage({type:'openSource', id:-1, generation:view.generation, path:'../other.lua'});
     const stayed = wait(message => message?.type === 'staleConfirmed');
     testBridge.postMessage({type:'stateBagTestConfirmStale'}); await stayed;
-    source().click();
     const opened = wait(message => message?.type === 'sourceConfirmed');
-    testBridge.postMessage({type:'stateBagTestConfirmSource'}); await opened;
+    testBridge.postMessage({type:'stateBagTestConfirmSource'}); await repeat(() => source()?.click(), opened);
     await search('garage');
-    await click(findKey('GarageName'), v => v.selected?.label === 'GarageName');
+    await click(() => findKey('GarageName'), v => v.selected?.label === 'GarageName');
     const removed = state(v => !v.selected && v.error?.includes('no longer present'));
     testBridge.postMessage({type:'stateBagTestRemove'}); await removed;
     check(!byId('error').hidden && byId('location-table').hidden, 'Removed key clears stale locations');
