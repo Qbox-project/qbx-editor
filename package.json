@@ -367,6 +367,17 @@
         "icon": "$(references)"
       },
       {
+        "command": "qbxLua.openPlacementCapture",
+        "title": "%command.openPlacementCapture.title%",
+        "category": "FiveM",
+        "icon": "$(location)"
+      },
+      {
+        "command": "qbxLua.installPlacementCompanion",
+        "title": "%command.installPlacementCompanion.title%",
+        "category": "FiveM"
+      },
+      {
         "command": "qbxLua.checkResourceData",
         "title": "%command.checkResourceData.title%",
         "category": "FiveM",
@@ -546,6 +557,11 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "qbxLua.openPlacementCapture",
+          "when": "editorLangId == lua && resourceScheme == file",
+          "group": "9_fivem@6"
+        },
         {
           "command": "qbxLua.traceSound",
           "when": "editorLangId == lua && resourceScheme == file",

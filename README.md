@@ -44,6 +44,7 @@ The language server is included. You can work on a single resource or an entire
 | Resource wizard | Preview and create a new resource from a plain Lua, ox_lib or Qbox starter. |
 | Resource Details | Inspect file counts, events, exports and resource dependencies in an editor tab. |
 | Resource API changes | Compare saved exports and events with Git HEAD and open the Lua calls affected by a change. |
+| Placement capture | Record a heading or polygon in game, preview the coordinates and insert them into Lua. |
 | NUI preview | Preview a local built UI, send JSON messages, mock callback responses and open Lua handlers. |
 | Resource control | Restart the resource of the file you are editing with one shortcut; start, stop, ensure and refresh from menus. |
 | Runtime log viewer | Follow a server log with errors and warnings coloured, filter recent output and open Lua stack traces in the editor, also from the terminal. |
@@ -348,6 +349,19 @@ keeps your folder hierarchy intact. It requires no additional dependency or serv
 Save your changes, then run **FiveM: Check Resource API Changes** in a trusted Git workspace. Choose the resource that provides the export or event. The report compares its saved manifest and Lua definitions with Git HEAD, then checks calls in the resources open in your workspace.
 
 Open **Affected calls** to jump to a call the change breaks, such as a consumer still using a removed export. **Calls to review** includes changes such as a reordered parameter when the argument types alone cannot establish what the caller intended. **Definition changes** shows the old and new signatures. **Inspection notes** identifies gaps such as dynamic names or files outside the scan limits.
+
+## Capture placements in game
+
+Run **FiveM: Install Placement Companion** and select the resources folder of your development server. Grant the developers who will capture placements the `command.qbx_capture` ACE and start the companion. For a server using the admin group, the configuration is:
+
+```cfg
+add_ace group.admin command.qbx_capture allow
+ensure qbx_editor_capture
+```
+
+In game, use `/qbx_capture point` at the desired position and heading. For a polygon, use `/qbx_capture start`, walk to each corner and use `/qbx_capture add`. After recording at least three corners, use `/qbx_capture finish`. Use `undo` to remove the last corner or `cancel` to discard the polygon in progress.
+
+Place the cursor in a Lua file and run **FiveM: Open Placement Capture**. If the companion is outside the workspace, choose its locally accessible or mapped `qbx_editor_capture/captures.json`. Select the capture by player, session and time, review the heading or polygon preview, then insert the `vec4` or ordered table of `vec3` corners at the remembered selection.
 
 ## Preview a NUI interface
 

@@ -30,6 +30,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
         { label: 'Open NUI Preview', command: 'qbxLua.openNuiPreview', icon: 'browser', detail: 'Preview a built interface and mock its messages and callbacks.', trusted: true },
         { label: 'Open Runtime Log', command: 'qbxLua.openRuntimeLog', icon: 'output', detail: 'Follow a server log with links to Lua source.' },
         { label: 'Open Profiler Capture', command: 'qbxLua.openProfilerCapture', icon: 'graph-line', detail: 'Inspect slow frames and compare resource time across FiveM profiler captures.' },
+        { label: 'Open Placement Capture', command: 'qbxLua.openPlacementCapture', icon: 'location', detail: 'Review a position or polygon captured in game and insert its coordinates into Lua.' },
         { label: 'Configure Resource Connection', command: 'qbxLua.resources.configureConnection', icon: 'plug', detail: 'Set the RCON connection used to start, stop and restart resources.', trusted: true },
         { label: 'Refresh Server Resource List', command: 'qbxLua.resources.refresh', icon: 'sync', detail: 'Make the running server find resources added since it started.', trusted: true },
     ] },

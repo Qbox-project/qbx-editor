@@ -190,6 +190,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
             const target = uri instanceof vscode.Uri ? uri : activeResource()?.folder;
             return (await import('./resourceApiCheck.js')).checkResourceApiChanges(resourceControls.resourceIndex, target);
         }),
+        vscode.commands.registerCommand('qbxLua.openPlacementCapture', async () =>
+            (await import('./placementCapture.js')).openPlacementCapture(context.extensionUri, resourceControls.resourceIndex)),
+        vscode.commands.registerCommand('qbxLua.installPlacementCompanion', async () =>
+            (await import('./placementCapture.js')).installPlacementCompanion(context.extensionUri)),
         vscode.commands.registerCommand('qbxLua.showLocaleMatrix', async (uri?: unknown) => (await dataCheckController())?.showLocales(uri)),
         restoresTab('qbxLua.dataChecks', async () => { const checks = await dataCheckController(); return checks && { restore: (panel: vscode.WebviewPanel) => checks.restoreChecks(panel) }; }),
         restoresTab('qbxLua.localeMatrix', async () => { const checks = await dataCheckController(); return checks && { restore: (panel: vscode.WebviewPanel) => checks.restoreLocales(panel) }; }),

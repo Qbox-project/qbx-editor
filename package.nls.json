@@ -20,6 +20,8 @@
   "command.openRuntimeLog.title": "Open Runtime Log",
   "command.openProfilerCapture.title": "Open Profiler Capture",
   "command.checkResourceApiChanges.title": "Check Resource API Changes",
+  "command.openPlacementCapture.title": "Open Placement Capture",
+  "command.installPlacementCompanion.title": "Install Placement Companion",
   "command.replayNuiScenario.title": "Replay NUI Scenario",
   "command.traceSound.title": "Trace Sound",
   "command.workspaceHealth.title": "Workspace Health",

@@ -1,5 +1,7 @@
 **
 !dist/*.js
+!resources/qbx_editor_capture/*.lua
+!resources/qbx_editor_capture/.gitignore
 !server/**
 !syntaxes/**
 !snippets/**

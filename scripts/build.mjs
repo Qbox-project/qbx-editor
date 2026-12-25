@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck'];
+const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',
@@ -79,6 +79,7 @@ const assistantOptions = { ...wizardOptions, entryPoints: ['src/assistantVscode.
 const mcpOptions = { ...wizardOptions, entryPoints: ['src/assistantMcp.ts'], outfile: 'dist/assistantMcp.js', external: [] };
 const editorBundles = [...binaryAssetEditors, ...assetTools].map(name => ({
     ...wizardOptions, entryPoints: [`src/${name}.ts`], outfile: `dist/${name}.js`,
+    banner: name === 'placementCapture' ? options.banner : wizardOptions.banner,
     external: ['vscode', './audioEditor.js', './yptEditor.js', './gxt2Editor.js'],
 }));
 const bundles = [options, ...editorBundles, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, profilerWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
