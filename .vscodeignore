@@ -2,6 +2,7 @@
 !dist/*.js
 !resources/qbx_editor_inspect/*.lua
 !resources/qbx_editor_inspect/.gitignore
+!runtime/resource-tests/*.lua
 !resources/qbx_editor_capture/*.lua
 !resources/qbx_editor_capture/.gitignore
 !actions/asset-check/action.yml
@@ -20,6 +21,7 @@
 !docs/sql-query-checker.md
 !docs/convar-explorer.md
 !docs/entity-inspector.md
+!docs/resource-tests.md
 !docs/assistant-tools.md
 !docs/lua-utilities.md
 !docs/assets.md

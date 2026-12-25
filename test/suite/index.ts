@@ -25,6 +25,7 @@ import { runNuiScenarioHostTests } from './nuiScenarioHost';
 import { runSqlQueryHostTests } from './sqlQueryHost';
 import { runConvarHostTests } from './convarHost';
 import { runEntityInspectorHostTests } from './entityInspectorHost';
+import { runResourceTestingHostTests } from './resourceTestingHost';
 import { runResourceApiHostTests } from './resourceApiHost';
 import { runPlacementCaptureHostTests } from './placementCaptureHost';
 import { runStateBagHostTests } from './stateBagHost';
@@ -85,6 +86,7 @@ const tests: Test[] = [
     ['FiveM developer tools: check SQL queries against workspace schemas', runSqlQueryHostTests],
     ['FiveM developer tools: explore convar assignments and Lua reads', runConvarHostTests],
     ['FiveM developer tools: inspect OneSync observations from selected clients', runEntityInspectorHostTests],
+    ['FiveM developer tools: discover and run resource Lua tests', runResourceTestingHostTests],
     ['FiveM workspace tools: compare resource APIs and open affected calls', runResourceApiHostTests],
     ['FiveM workspace tools: preview and insert in-game placements', runPlacementCaptureHostTests],
     ['FiveM workspace tools: navigate state bag readers and writers', runStateBagHostTests],
@@ -737,7 +739,7 @@ function AwaitEditorProbe(name, ...) end
                     return found.length > 0 ? found : undefined;
                 }, 30000);
             } finally {
-                await fs.rm(folder.fsPath, { recursive: true, force: true });
+                await fs.rm(folder.fsPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
             }
             await waitFor('the removed resource to leave the server index', async () => ((await listed()) === 0 ? true : undefined), 30000);
             // The index can drop the resource while the script is still on disk or its problems are

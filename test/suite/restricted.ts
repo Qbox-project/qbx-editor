@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { runResourceTestingHostTests } from './resourceTestingHost';
 import { runTests, type Test } from './runner';
 
 async function waitFor<T>(what: string, probe: () => Promise<T | undefined> | T | undefined, timeoutMs = 30000): Promise<T> {
@@ -39,6 +40,7 @@ const tests: Test[] = [
             return text.includes('MyLib.round') ? true : undefined;
         });
     }],
+    ['Restricted Mode can discover resource tests and blocks execution', runResourceTestingHostTests],
     ['Restricted Mode refuses the assistant tools, which read the workspace for a model', async () => {
         const extension = vscode.extensions.getExtension('qbox.qbx-lua');
         assert.ok(extension?.isActive);
@@ -50,7 +52,7 @@ const tests: Test[] = [
             capabilities: { untrustedWorkspaces: { supported: string; restrictedConfigurations: string[] } };
         }).capabilities.untrustedWorkspaces;
         assert.equal(restricted.supported, 'limited');
-        assert.deepEqual(restricted.restrictedConfigurations, ['qbxLua.server.path', 'qbxLua.library']);
+        assert.deepEqual(restricted.restrictedConfigurations, ['qbxLua.server.path', 'qbxLua.library', 'qbxLua.testing.luaPath']);
         return Promise.resolve();
     }],
 ];

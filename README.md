@@ -46,6 +46,7 @@ The language server is included. You can work on a single resource or an entire
 | [SQL query checker](docs/sql-query-checker.md) | Check literal database queries against workspace schemas and migrations, and jump to a table or column definition. |
 | [Convar Explorer](docs/convar-explorer.md) | Follow a Lua convar read to its configured value, overrides and fallback. See which scripts read it on the client or server. |
 | [OneSync entity inspector](docs/entity-inspector.md) | Compare a vehicle or ped on the server and up to two clients using a captured snapshot. |
+| [Resource test runner](docs/resource-tests.md) | Run Lua tests with player, export and native fixtures in the Testing panel and open a failing assertion. |
 | Resource API changes | Compare saved exports and events with Git HEAD and open the Lua calls affected by a change. |
 | Placement capture | Record a heading or polygon in game, preview the coordinates and insert them into Lua. |
 | State Bag Explorer | Find which scripts read, write or handle a state key and inspect its replication settings. |

@@ -61,7 +61,8 @@
       "description": "%capabilities.untrustedWorkspaces.description%",
       "restrictedConfigurations": [
         "qbxLua.server.path",
-        "qbxLua.library"
+        "qbxLua.library",
+        "qbxLua.testing.luaPath"
       ]
     },
     "virtualWorkspaces": {
@@ -98,6 +99,12 @@
     "configuration": {
       "title": "Qbox Lua",
       "properties": {
+        "qbxLua.testing.luaPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "%config.testing.luaPath.description%"
+        },
         "qbxLua.server.path": {
           "type": "string",
           "default": "",
@@ -381,6 +388,12 @@
         "command": "qbxLua.installEntityInspectorCompanion",
         "title": "%command.installEntityInspectorCompanion.title%",
         "category": "FiveM"
+      },
+      {
+        "command": "qbxLua.openResourceTests",
+        "title": "%command.openResourceTests.title%",
+        "category": "FiveM",
+        "icon": "$(beaker)"
       },
       {
         "command": "qbxLua.checkResourceApiChanges",

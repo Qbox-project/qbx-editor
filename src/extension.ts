@@ -70,6 +70,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
     const resourceControls = new ResourceControls(context);
     context.subscriptions.push(resourceControls, registerSidebar(resourceControls.resourceIndex));
     (await import('./sqlQueryEditor.js')).registerSqlQueryChecker(context, resourceControls.resourceIndex);
+    (await import('./resourceTesting.js')).registerResourceTesting(context, resourceControls.resourceIndex);
     workspaceResources = resourceControls.resourceIndex;
     activeResource = () => resourceControls.activeResource();
     let discovered = false;
