@@ -40,6 +40,7 @@
   "command.openAudioEditor.title": "Open Audio Editor",
   "command.createPlayableSound.title": "Create Playable Sound",
   "command.goToAssetDefinition.title": "Go to Game Asset Definition",
+  "command.compareAssetWithHead.title": "Compare Asset with Git HEAD",
   "customEditor.audioEditor.displayName": "FiveM Audio Editor",
   "command.openAwcEditor.title": "Open Wave Bank",
   "customEditor.awcEditor.displayName": "FiveM Wave Bank Editor",

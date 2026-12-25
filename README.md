@@ -54,6 +54,7 @@ The language server is included. You can work on a single resource or an entire
 | Resource assets | Browse files, preview supported media and GTA textures, and inspect asset references and manifest issues. |
 | Audio editor | Search a GTA audio dictionary and author DAT54 sound sets, event mappings and wave references. Copy Lua for the event you created. |
 | Game asset definitions | Press F12 on a literal particle effect, sound event or text label in a supported Lua native call to open its binary definition. |
+| Binary asset diffs | Compare a saved game asset with Git HEAD to review changes to streams, records, translations, paths and metadata. |
 | AWC wave banks | Preview a sound effect, add or replace a stream from a WAV, and select a bank stream from DAT54. |
 | Particle dictionaries | Inspect YPT effects, emitters and texture references. Copy Lua for the selected effect. |
 | Navigation and road paths | Inspect YNV polygons and YND nodes, follow links and overlay nearby path files on a YMAP. |
@@ -489,6 +490,14 @@ an event name in `PlaySoundFromEntity`, or a label in `GetLabelText` and press
 **F12**. Qbox Lua opens the matching particle effect, sound-set event or text
 entry. If several resource files define it, choose by resource name and path.
 For ordinary Lua symbols, F12 uses VS Code's regular Go to Definition.
+
+## Review a binary asset change
+
+In a trusted Git workspace, right-click the asset in Explorer or Source Control
+and choose **FiveM: Compare Asset with Git HEAD**. The report compares the last
+commit with the saved working file. For example, it can identify a replaced AWC
+stream, show the old and new GXT2 text, or list the changed lane counts for a
+YND node. Save pending edits before opening or refreshing the report.
 
 ## Find animation names
 

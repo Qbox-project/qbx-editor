@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition'];
+const assetTools = ['assetDefinition', 'assetGitDiff'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',

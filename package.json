@@ -462,6 +462,13 @@
         "icon": "$(unmute)"
       },
       {
+        "command": "qbxLua.compareAssetWithHead",
+        "title": "%command.compareAssetWithHead.title%",
+        "category": "FiveM",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(git-compare)"
+      },
+      {
         "command": "qbxLua.openAudioEditor",
         "title": "%command.openAudioEditor.title%",
         "category": "FiveM",
@@ -505,6 +512,13 @@
       }
     ],
     "menus": {
+      "scm/resourceState/context": [
+        {
+          "command": "qbxLua.compareAssetWithHead",
+          "when": "isWorkspaceTrusted && scmProvider == git",
+          "group": "2_view@50"
+        }
+      ],
       "editor/context": [
         {
           "command": "qbxLua.goToAssetDefinition",
@@ -538,6 +552,11 @@
           "command": "qbxLua.createPlayableSound",
           "when": "resourceScheme == file && resourceFilename =~ /\\.dat(54\\.rel)?$/i",
           "group": "navigation@59"
+        },
+        {
+          "command": "qbxLua.compareAssetWithHead",
+          "when": "isWorkspaceTrusted && resourceScheme == file && resourceFilename =~ /\\.(awc|gxt2|ynv|ynd|ym[ft](\\.xml)?|ypt|dat|rel)$/i",
+          "group": "2_workspace@50"
         },
         {
           "command": "qbxLua.openAwcEditor",
@@ -633,6 +652,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "qbxLua.compareAssetWithHead",
+          "when": "isWorkspaceTrusted && resourceScheme == file && resourceFilename =~ /\\.(awc|gxt2|ynv|ynd|ym[ft](\\.xml)?|ypt|dat|rel)$/i",
+          "group": "1_diff@50"
+        },
         {
           "command": "qbxLua.resources.restart",
           "when": "resourceScheme == file && qbxLua.activeResource && qbxLua.resources.connected && isWorkspaceTrusted && !isInDiffEditor",

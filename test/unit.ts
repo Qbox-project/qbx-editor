@@ -5,6 +5,7 @@ import { runAnimDataTests } from './suite/animData';
 import { runAssetTests } from './suite/assets';
 import { runAudioRelTests } from './suite/audioRel';
 import { runSoundSetFormatTests } from './suite/soundSetFormat';
+import { runAssetDiffFormatTests } from './suite/assetDiffFormat';
 import { runAwcFormatTests } from './suite/awcFormat';
 import { runAwcWriteTests } from './suite/awcWrite';
 import { runGxt2FormatTests } from './suite/gxt2Format';
@@ -41,6 +42,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['Asset formats, texture decoding and bounded inventory', runAssetTests],
     ['Audio dictionaries, wave references and record additions', async () => runAudioRelTests()],
     ['DAT54 sound sets and event mappings', async () => runSoundSetFormatTests()],
+    ['Semantic binary asset diffs', async () => runAssetDiffFormatTests()],
     ['AWC stream directories and WAV decoding', async () => runAwcFormatTests()],
     ['AWC wave import and replacement', async () => runAwcWriteTests()],
     ['GXT2 label dictionaries and UTF-8 translations', async () => runGxt2FormatTests()],

@@ -277,6 +277,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
         }),
         vscode.commands.registerCommand('qbxLua.createPlayableSound', async (uri?: unknown) =>
             (await import('./audioEditor.js')).createPlayableSound(uri instanceof vscode.Uri ? uri : undefined)),
+        vscode.commands.registerCommand('qbxLua.compareAssetWithHead', async (resource?: unknown) =>
+            (await import('./assetGitDiff.js')).compareAssetWithHead(resource)),
         vscode.commands.registerCommand('qbxLua.goToAssetDefinition', async () =>
             (await import('./assetDefinition.js')).goToAssetDefinition()),
         vscode.window.registerCustomEditorProvider('qbxLua.textureViewer', {
