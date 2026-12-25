@@ -7,6 +7,7 @@ import { runAudioRelTests } from './suite/audioRel';
 import { runAwcFormatTests } from './suite/awcFormat';
 import { runAwcWriteTests } from './suite/awcWrite';
 import { runYptFormatTests } from './suite/yptFormat';
+import { runYnvFormatTests } from './suite/ynvFormat';
 import { runYndFormatTests } from './suite/yndFormat';
 import { runAssistantToolsTests } from './suite/assistantTools';
 import { runCheckTests } from './suite/checks';
@@ -40,6 +41,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['AWC stream directories and WAV decoding', async () => runAwcFormatTests()],
     ['AWC wave import and replacement', async () => runAwcWriteTests()],
     ['Particle dictionary effects and references', async () => runYptFormatTests()],
+    ['Navigation mesh polygons and connections', async () => runYnvFormatTests()],
     ['Road path nodes, coordinates and lanes', async () => runYndFormatTests()],
     ['Texture editing: PNG input, mip levels, encodings and dictionary writing', runTextureEditTests],
     ['Map data decoding, XML export, world placement and Lua snippets', runMapDataTests],

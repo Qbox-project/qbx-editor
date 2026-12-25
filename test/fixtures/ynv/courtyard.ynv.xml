@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NavMesh>
+  <ContentFlags>Polygons, Unknown8</ContentFlags>
+  <AreaID value="1502" />
+  <BBMin x="-20" y="12" z="-1" />
+  <BBMax x="-8" y="18" z="2" />
+  <BBSize x="12" y="6" z="3" />
+  <Polygons>
+    <Item>
+      <Flags>4 0 1 0 0 0 0</Flags>
+      <Vertices>
+        -20, 12, -1
+        -8, 12, 0
+        -8, 16, 1
+        -20, 16, -1
+      </Vertices>
+      <Edges>
+        16383:16383, 16383:16383
+        1503:92, 1503:92
+        1502:0, 1502:1
+        16383:16383, 16383:16383
+      </Edges>
+      <EdgesFlags>
+        1:0, 1:0
+        0:0, 0:4
+        0:0, 0:0
+        1:0, 1:0
+      </EdgesFlags>
+    </Item>
+    <Item>
+      <Flags>0 64 4 16 0 0 0</Flags>
+      <Vertices>
+        -20, 16, -1
+        -8, 16, 1
+        -8, 18, 2
+      </Vertices>
+      <Edges>
+        1502:0, 1502:0
+        16383:16383, 16383:16383
+        1503:93, 1503:94
+      </Edges>
+      <EdgesFlags>
+        0:0, 0:0
+        1:0, 1:0
+        0:0, 0:4
+      </EdgesFlags>
+    </Item>
+  </Polygons>
+</NavMesh>
