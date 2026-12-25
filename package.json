@@ -2,7 +2,7 @@
   "name": "qbx-lua",
   "displayName": "Qbox Lua - CfxLua & FiveM",
   "description": "CfxLua language tools, resource control, NUI preview, map and model viewers, YMT metadata inspection, and editors for GTA textures and audio dictionaries.",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "publisher": "qbox",
   "license": "GPL-3.0-or-later",
   "icon": "images/icon.png",
