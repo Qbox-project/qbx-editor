@@ -4,6 +4,62 @@ Notable changes to the Qbox Lua extension. Releases follow the version of the
 [qbx-lua](https://github.com/Qbox-project/qbx-lua) language server they bundle;
 its changes are in that repository's release notes.
 
+## Unreleased
+
+### Added
+
+- **Check SQL Queries:** unknown columns and placeholder counts that do not
+  match are underlined in Lua database calls, checked against qbxsql schemas and
+  the workspace's SQL migrations. `F12` on a table or column opens its declaration.
+- **Convar Explorer:** follow a `GetConvar*` read through `server.cfg` and its
+  `exec` includes to the value that applies, the assignments it overrides and the
+  script's fallback. Client reads of a setting only the server has are marked.
+- **State Bag Explorer:** the readers, writers and change handlers of a state key
+  across resources, with bag scope and replication.
+- **Check Resource API Changes:** compare a resource's exports and events with
+  Git HEAD and open the calls in other resources that a change breaks.
+- **Resource tests:** run the `*_test.lua` files of a resource from the VS Code
+  Testing panel, with fixtures for players, exports and natives. Needs Lua 5.4 on
+  the PATH or in `qbxLua.testing.luaPath`.
+- **Placement Capture:** record a position or polygon in game with
+  `/qbx_capture`, preview it and insert it into Lua as `vec4` or `vec3` values.
+  **Install Placement Companion** adds the resource it needs to a development server.
+- **OneSync Entity Inspector:** record a vehicle or ped with `/qbx_inspect` and
+  compare its visibility, owner, routing bucket and state keys on the server and
+  up to two clients. **Install OneSync Inspector Companion** adds the resource it needs.
+- **Profiler captures:** open a `profiler saveJSON` file to inspect slow frames,
+  jump to the Lua functions in them and compare resource times with a second capture.
+- **NUI scenarios:** record messages, clicks and callbacks in the NUI preview,
+  save them as a `*.nui-scenario.json` file in the resource and replay them.
+- **Audio editor:** search compiled audio dictionaries (`.dat54.rel`,
+  `.dat151.rel` and others), copy records and add sounds. **Create Playable Sound**
+  maps an event to a wave and gives the Lua call that plays it, and **Trace Sound**
+  follows an event to its wave to find out why it is silent. DAT4 files are read-only.
+- **Wave banks:** play mono PCM and ADPCM streams of an `.awc`, and add or
+  replace streams from mono 16-bit WAV files.
+- **Text dictionaries:** search and edit `.gxt2` files and compare two languages.
+- **Viewers for more game files:** `.ymt` metadata and `.ymf` map manifests,
+  `.ypt` particle effects with a Lua playback snippet, and `.ynv` navigation
+  meshes and `.ynd` road paths, which can also be laid over a map.
+- **Go to Game Asset Definition:** `F12` on a literal particle effect, sound event
+  or text label in Lua opens the file that defines it.
+- **Compare Asset with Git HEAD:** see what changed inside a binary asset, such as
+  a replaced audio stream or an edited text entry.
+- **Set Up Pull Request Asset Checks:** a GitHub Actions workflow that reports the
+  asset warnings a pull request introduces, for Enhanced and Legacy separately.
+
+### Changed
+
+- The asset browser shows the files one edition loads, starting with Enhanced, and
+  reports vehicle texture dictionaries that only the other edition has. A file in
+  both `stream` and `stream_enhanced` is not a duplicate.
+
+### Fixed
+
+- The asset browser no longer reports audio `data_file` entries as missing when the
+  resource has the compiled `.rel` file.
+- Escapes such as `\x41` and `\u{e9}` in manifest and Lua locale strings are decoded.
+
 ## 2.1.0
 
 ### Added
