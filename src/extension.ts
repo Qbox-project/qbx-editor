@@ -186,6 +186,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
         registerTerminalSourceLinks(resourceControls.resourceIndex),
         registerServerCfg(resourceControls.resourceIndex),
         vscode.commands.registerCommand('qbxLua.checkResourceData', async (uri?: unknown) => (await dataCheckController())?.showChecks(uri)),
+        vscode.commands.registerCommand('qbxLua.checkResourceApiChanges', async (uri?: unknown) => {
+            const target = uri instanceof vscode.Uri ? uri : activeResource()?.folder;
+            return (await import('./resourceApiCheck.js')).checkResourceApiChanges(resourceControls.resourceIndex, target);
+        }),
         vscode.commands.registerCommand('qbxLua.showLocaleMatrix', async (uri?: unknown) => (await dataCheckController())?.showLocales(uri)),
         restoresTab('qbxLua.dataChecks', async () => { const checks = await dataCheckController(); return checks && { restore: (panel: vscode.WebviewPanel) => checks.restoreChecks(panel) }; }),
         restoresTab('qbxLua.localeMatrix', async () => { const checks = await dataCheckController(); return checks && { restore: (panel: vscode.WebviewPanel) => checks.restoreLocales(panel) }; }),

@@ -1,11 +1,8 @@
-import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { lstat, open, stat } from 'node:fs/promises';
 import * as path from 'node:path';
 import { MAX_ASSET_DIFF_BYTES } from './assetDiffFormat';
-
-const METADATA_LIMIT = 64 * 1024;
-const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+import { gitReader, objectId, readGitHead } from './gitReader';
 
 function isMissing(error: unknown): boolean {
     return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR');
@@ -57,25 +54,6 @@ async function enclosingDirectory(file: string): Promise<string> {
     }
 }
 
-function gitReader(executable: string, dir: string) {
-    const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' };
-    // A shell launched from a Git hook can carry the parent repository's paths.
-    for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']) {
-        delete (env as NodeJS.ProcessEnv)[key];
-    }
-    return (args: string[], maxBuffer = METADATA_LIMIT, quietMissing = false): Promise<Buffer> =>
-        new Promise((resolve, reject) => {
-            execFile(executable, ['--literal-pathspecs', '-C', dir, ...args],
-                { env, windowsHide: true, encoding: 'buffer', maxBuffer, timeout: 30_000 }, (error, stdout, stderr) => {
-                    if (!error) { resolve(stdout); return; }
-                    if (quietMissing && error.code === 1 && !stderr.length) { resolve(Buffer.alloc(0)); return; }
-                    const reason = error.code === 'ENOENT' ? 'The Git executable could not be found.' :
-                        stderr.toString('utf8', 0, 2048).trim() || (error.killed ? 'Git timed out.' : error.message.slice(0, 2048));
-                    reject(new Error(reason));
-                });
-        });
-}
-
 export interface GitAssetFiles {
     relativePath: string;
     head: string | undefined;
@@ -93,10 +71,9 @@ export async function readGitAssetFiles(file: string, executable = 'git'): Promi
     const location = (await git(['rev-parse', '--is-inside-work-tree', '--show-prefix'])).toString().replace(/\n$/, '');
     if (!location.startsWith('true\n')) { throw new Error('Choose an asset in a Git working tree.'); }
     const relativePath = location.slice(5) + localPath;
-    const head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], METADATA_LIMIT, true)).toString().trim() || undefined;
+    const head = await readGitHead(git);
     let before: Buffer | undefined;
     if (head) {
-        if (!objectId.test(head)) { throw new Error('Git returned an invalid HEAD revision.'); }
         const listing = await git(['ls-tree', '-z', '-l', head, '--', localPath]);
         if (listing.length) {
             const tab = listing.indexOf(9);
@@ -108,12 +85,6 @@ export async function readGitAssetFiles(file: string, executable = 'git'): Promi
             checkSize(Number(size), 'The HEAD blob');
             before = await git(['cat-file', 'blob', id], MAX_ASSET_DIFF_BYTES);
             if (before.length !== Number(size)) { throw new Error('Git returned an incomplete blob.'); }
-        }
-    } else {
-        // A missing symbolic branch is the normal state of a newly initialized repository.
-        const ref = (await git(['symbolic-ref', '--quiet', 'HEAD'])).toString().trim();
-        if (!ref.startsWith('refs/heads/') || (await git(['rev-parse', '--verify', '--quiet', ref], METADATA_LIMIT, true)).length) {
-            throw new Error('Git could not resolve the HEAD commit.');
         }
     }
     const after = await savedBytes(file);

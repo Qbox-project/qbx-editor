@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { compareAssetBytes, supportsAssetDiff, type AssetDiffResult } from './assetDiffFormat';
 import { message, record } from './assetFiles';
 import { getAssetGitDiffHtml } from './assetGitDiffHtml';
+import { gitExecutable } from './editorGit';
 import { readGitAssetFiles, type GitAssetFiles } from './assetGitFiles';
 
 type ViewState =
@@ -29,16 +30,6 @@ function activeFile(): vscode.Uri | undefined {
     if (input instanceof vscode.TabInputCustom || input instanceof vscode.TabInputText) { return localFile(input.uri); }
     if (input instanceof vscode.TabInputTextDiff) { return localFile(input.modified) ?? localFile(input.original); }
     return localFile(vscode.window.activeTextEditor?.document.uri);
-}
-
-interface GitExtension { enabled: boolean; getAPI(version: 1): { git: { path: string } } }
-
-function gitExecutable(): string {
-    const ext = vscode.extensions.getExtension<GitExtension>('vscode.git');
-    if (ext?.isActive && ext.exports.enabled) {
-        try { return ext.exports.getAPI(1).git.path; } catch { /* The Git extension can still be initializing. */ }
-    }
-    return 'git';
 }
 
 export async function showGitAssetComparison(uri: vscode.Uri, panel: vscode.WebviewPanel): Promise<void> {

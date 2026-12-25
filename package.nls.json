@@ -19,6 +19,7 @@
   "command.openNuiPreview.title": "Open NUI Preview",
   "command.openRuntimeLog.title": "Open Runtime Log",
   "command.openProfilerCapture.title": "Open Profiler Capture",
+  "command.checkResourceApiChanges.title": "Check Resource API Changes",
   "command.replayNuiScenario.title": "Replay NUI Scenario",
   "command.traceSound.title": "Trace Sound",
   "command.workspaceHealth.title": "Workspace Health",

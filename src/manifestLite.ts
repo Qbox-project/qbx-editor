@@ -4,87 +4,93 @@
  * evaluates nothing, so a manifest that computes its values is read only as far as its literals go.
  */
 
-export interface LuaToken { kind: 'name' | 'string' | 'number' | 'symbol'; text: string; line: number }
+export interface LuaToken { kind: 'name' | 'string' | 'number' | 'symbol' | 'hash'; text: string; line: number }
+export interface ResourceLuaToken extends LuaToken { start: number; end: number; column: number }
 export interface ManifestValue { text: string; line: number }
 export interface ManifestEntry { name: string; line: number; values: ManifestValue[] }
 
-const MAX_TOKENS = 200_000;
+export const MAX_LUA_TOKENS = 200_000;
 const KEYWORDS = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
-const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', '\\': '\\', '"': '"', "'": "'", '\n': '\n' };
+const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', '\\': '\\', '"': '"', "'": "'", '\n': '\n', '\r': '\n', '\r\n': '\n', '\n\r': '\n' };
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-/** The level of the long bracket that opens at `at`, as in `[==[`, or nothing when none does. */
-function longBracket(source: string, at: number): number | undefined {
-    let end = at + 1;
-    while (source[end] === '=') { end++; }
-    return source[end] === '[' ? end - at - 1 : undefined;
+function quotedString(source: string, start: number): { end: number; value?: string } {
+    const part = /[^"'\\\r\n]+|\\(z[ \t\v\f\r\n]*|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|\d{1,3}|\r\n|\n\r|[\s\S])|["']/y;
+    part.lastIndex = start + 1;
+    let end = part.lastIndex, value = '', valid = true;
+    // Hex/decimal escapes are bytes, including consecutive bytes of a UTF-8 character.
+    let bytes: number[] = [];
+    function flushBytes() {
+        if (!bytes.length) { return; }
+        try { value += utf8.decode(Uint8Array.from(bytes)); } catch { valid = false; }
+        bytes = [];
+    }
+    for (let match: RegExpExecArray | null; (match = part.exec(source));) {
+        end = part.lastIndex;
+        const escape = match[1];
+        if (escape && (/^\d/.test(escape) || /^x[\da-fA-F]{2}$/.test(escape))) {
+            const byte = escape[0] === 'x' ? parseInt(escape.slice(1), 16) : Number(escape);
+            if (byte > 255) { valid = false; } else { bytes.push(byte); }
+            continue;
+        }
+        flushBytes();
+        if (match[0] === source[start]) { return { end, value: valid ? value : undefined }; }
+        if (escape === undefined) { value += match[0]; }
+        else if (escape.startsWith('z')) { continue; }
+        else if (escape in ESCAPES) { value += ESCAPES[escape]; }
+        else if (escape.startsWith('u{')) {
+            const point = parseInt(escape.slice(2, -1), 16);
+            if (point <= 0x10ffff) { value += String.fromCodePoint(point); } else { valid = false; }
+        } else { valid = false; }
+    }
+    return { end };
+}
+
+/** Comments are consumed before looking for identifiers. Locations refer to the unmodified UTF-16 source. */
+export function* resourceLuaTokens(source: string): Generator<ResourceLuaToken> {
+    const next = /\s+|--\[(=*)\[|--[^\r\n]*|\/\*|\[(=*)\[|`[^`\r\n]*`?|[A-Za-z_]\w*|0[xX](?:[\da-fA-F]+(?:\.(?!\.)[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?|(?:\d+(?:\.(?!\.)\d*)?|\.\d+)(?:[eE][+-]?\d+)?|\.\.\.|\.\.=?|<<=?|>>=?|\/\/=?|[=!<>~+*/%^&|-]=|::|[\s\S]/gy;
+    const newline = /\r\n|[\r\n]/g;
+    let line = 0, lineStart = 0;
+    for (let match: RegExpExecArray | null; (match = next.exec(source));) {
+        const start = match.index, first = match[0], column = start - lineStart, startLine = line;
+        let kind: LuaToken['kind'] | undefined, text = first;
+        if (match[1] !== undefined || match[2] !== undefined || first === '/*') {
+            const close = first === '/*' ? '*/' : ']' + (match[1] ?? match[2]) + ']';
+            const body = next.lastIndex, end = source.indexOf(close, body);
+            next.lastIndex = end < 0 ? source.length : end + close.length;
+            if (match[2] !== undefined) {
+                kind = end < 0 ? 'symbol' : 'string';
+                text = end < 0 ? source.slice(start) : source.slice(body, end).replace(/^(?:\r\n|\n\r|[\r\n])/, '').replace(/\r\n|\n\r|\r/g, '\n');
+            }
+        } else if (first === '"' || first === "'") {
+            const literal = quotedString(source, start);
+            next.lastIndex = literal.end;
+            kind = literal.value === undefined ? 'symbol' : 'string';
+            text = literal.value ?? source.slice(start, literal.end);
+        } else if (first.startsWith('`')) {
+            const closed = first.length > 1 && first.endsWith('`');
+            kind = closed ? 'hash' : 'symbol';
+            text = closed ? first.slice(1, -1) : first;
+        } else if (!/^\s/.test(first) && !first.startsWith('--')) {
+            kind = /^[A-Za-z_]/.test(first) ? 'name' : /^\d|^\.\d/.test(first) ? 'number' : 'symbol';
+        }
+        const end = next.lastIndex;
+        // Only scan the token itself. Searching the remaining source for every single-line token is quadratic.
+        if (kind === undefined || kind === 'string' || end - start !== first.length) {
+            const raw = source.slice(start, end);
+            newline.lastIndex = 0;
+            while (newline.exec(raw)) { line++; lineStart = start + newline.lastIndex; }
+        }
+        if (kind) { yield { kind, text, line: startLine, column, start, end }; }
+    }
 }
 
 /** The tokens of Lua source with comments dropped, strings unescaped and lines counted from zero. */
 export function luaTokens(source: string): LuaToken[] {
     const tokens: LuaToken[] = [];
-    let at = 0, line = 0;
-    const skipLong = (level: number, from: number): string => {
-        const close = `]${'='.repeat(level)}]`, start = from + level + 2, end = source.indexOf(close, start);
-        const text = source.slice(start, end < 0 ? source.length : end);
-        at = end < 0 ? source.length : end + close.length;
-        return text;
-    };
-    while (at < source.length && tokens.length < MAX_TOKENS) {
-        const char = source[at];
-        if (char === '\n') { line++; at++; continue; }
-        if (char === ' ' || char === '\t' || char === '\r' || char === '﻿') { at++; continue; }
-        if (char === '-' && source[at + 1] === '-') {
-            const level = source[at + 2] === '[' ? longBracket(source, at + 2) : undefined;
-            if (level !== undefined) {
-                line += skipLong(level, at + 2).split('\n').length - 1;
-            } else {
-                const end = source.indexOf('\n', at);
-                at = end < 0 ? source.length : end;
-            }
-            continue;
-        }
-        if (char === '"' || char === "'") {
-            const start = line;
-            let text = '';
-            at++;
-            while (at < source.length && source[at] !== char && source[at] !== '\n') {
-                if (source[at] === '\\' && at + 1 < source.length) {
-                    const next = source[at + 1];
-                    if (next === '\n') { line++; }
-                    text += ESCAPES[next] ?? next;
-                    at += 2;
-                } else {
-                    text += source[at++];
-                }
-            }
-            at++;
-            tokens.push({ kind: 'string', text, line: start });
-            continue;
-        }
-        if (char === '[') {
-            const level = longBracket(source, at);
-            if (level !== undefined) {
-                const start = line, text = skipLong(level, at);
-                line += text.split('\n').length - 1;
-                tokens.push({ kind: 'string', text: text.startsWith('\n') ? text.slice(1) : text, line: start });
-                continue;
-            }
-        }
-        const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(at, at + 256));
-        if (name) {
-            tokens.push({ kind: 'name', text: name[0], line });
-            at += name[0].length;
-            continue;
-        }
-        const number = /^(?:0[xX][0-9a-fA-F.]+(?:[pP][+-]?[0-9]+)?|[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)/.exec(source.slice(at, at + 64));
-        if (number) {
-            tokens.push({ kind: 'number', text: number[0], line });
-            at += number[0].length;
-            continue;
-        }
-        const symbol = ['...', '..', '==', '~=', '<=', '>=', '::', '//'].find((candidate) => source.startsWith(candidate, at)) ?? char;
-        tokens.push({ kind: 'symbol', text: symbol, line });
-        at += symbol.length;
+    for (const token of resourceLuaTokens(source)) {
+        tokens.push(token);
+        if (tokens.length === MAX_LUA_TOKENS) { break; }
     }
     return tokens;
 }

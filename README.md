@@ -43,6 +43,7 @@ The language server is included. You can work on a single resource or an entire
 | Snippet browser | Preview and insert Lua recipes, manifest templates, and personal or workspace snippets. |
 | Resource wizard | Preview and create a new resource from a plain Lua, ox_lib or Qbox starter. |
 | Resource Details | Inspect file counts, events, exports and resource dependencies in an editor tab. |
+| Resource API changes | Compare saved exports and events with Git HEAD and open the Lua calls affected by a change. |
 | NUI preview | Preview a local built UI, send JSON messages, mock callback responses and open Lua handlers. |
 | Resource control | Restart the resource of the file you are editing with one shortcut; start, stop, ensure and refresh from menus. |
 | Runtime log viewer | Follow a server log with errors and warnings coloured, filter recent output and open Lua stack traces in the editor, also from the terminal. |
@@ -341,6 +342,12 @@ display limits. Dynamic registrations and encrypted content may be unavailable.
 
 The tab loads on demand, reuses the existing index and Explorer discovery, and
 keeps your folder hierarchy intact. It requires no additional dependency or service.
+
+## Check consumers of a changed resource API
+
+Save your changes, then run **FiveM: Check Resource API Changes** in a trusted Git workspace. Choose the resource that provides the export or event. The report compares its saved manifest and Lua definitions with Git HEAD, then checks calls in the resources open in your workspace.
+
+Open **Affected calls** to jump to a call the change breaks, such as a consumer still using a removed export. **Calls to review** includes changes such as a reordered parameter when the argument types alone cannot establish what the caller intended. **Definition changes** shows the old and new signatures. **Inspection notes** identifies gaps such as dynamic names or files outside the scan limits.
 
 ## Preview a NUI interface
 

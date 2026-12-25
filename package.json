@@ -360,6 +360,13 @@
         "category": "FiveM"
       },
       {
+        "command": "qbxLua.checkResourceApiChanges",
+        "title": "%command.checkResourceApiChanges.title%",
+        "category": "FiveM",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(references)"
+      },
+      {
         "command": "qbxLua.checkResourceData",
         "title": "%command.checkResourceData.title%",
         "category": "FiveM",
@@ -639,6 +646,11 @@
         }
       ],
       "qbxLua.resources": [
+        {
+          "command": "qbxLua.checkResourceApiChanges",
+          "when": "isWorkspaceTrusted",
+          "group": "3_checks@3"
+        },
         {
           "command": "qbxLua.resources.start",
           "when": "isWorkspaceTrusted",
