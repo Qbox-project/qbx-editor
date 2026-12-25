@@ -432,6 +432,12 @@
         "icon": "$(symbol-misc)"
       },
       {
+        "command": "qbxLua.openYmtViewer",
+        "title": "%command.openYmtViewer.title%",
+        "category": "FiveM",
+        "icon": "$(code)"
+      },
+      {
         "command": "qbxLua.openAnimViewer",
         "title": "%command.openAnimViewer.title%",
         "category": "FiveM",
@@ -1133,6 +1139,14 @@
         "priority": "default"
       },
       {
+        "viewType": "qbxLua.ymtViewer",
+        "displayName": "%customEditor.ymtViewer.displayName%",
+        "selector": [
+          { "filenamePattern": "*.ymt" }
+        ],
+        "priority": "default"
+      },
+      {
         "viewType": "qbxLua.animViewer",
         "displayName": "%customEditor.animViewer.displayName%",
         "selector": [
@@ -1221,6 +1235,7 @@
             "completionEvents": [
               "onCommand:qbxLua.openMapViewer",
               "onCommand:qbxLua.openMapManifestViewer",
+              "onCommand:qbxLua.openYmtViewer",
               "onCommand:qbxLua.openAudioEditor",
               "onCommand:qbxLua.openAwcEditor",
               "onCommand:qbxLua.openModelViewer",

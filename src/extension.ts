@@ -228,6 +228,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
                 await openMapViewer(target);
             }
         }),
+        vscode.window.registerCustomEditorProvider('qbxLua.ymtViewer', {
+            openCustomDocument: (uri: vscode.Uri) => ({ uri, dispose: () => undefined }),
+            resolveCustomEditor: async (document: vscode.CustomDocument, panel: vscode.WebviewPanel) => {
+                const { openYmtEditor } = await import('./ymtEditor.js');
+                await openYmtEditor(document.uri, panel);
+            },
+        }, { supportsMultipleEditorsPerDocument: true }),
+        vscode.commands.registerCommand('qbxLua.openYmtViewer', async (uri?: unknown) => {
+            const pattern = /\.ymt$/i;
+            const target = uri instanceof vscode.Uri ? uri : await chooseAssetFile('Open YMT Viewer', { 'YMT metadata': ['ymt'] }, pattern);
+            if (!target) { return; }
+            if (!pattern.test(target.path)) {
+                void vscode.window.showWarningMessage('Choose a .ymt metadata file.');
+                return;
+            }
+            await vscode.commands.executeCommand('vscode.openWith', target, 'qbxLua.ymtViewer');
+        }),
         textureEdits,
         audioEdits,
         registerBinaryEditor('qbxLua.awcEditor', async edits => (await import('./awcEditor.js')).makeAwcProvider(edits)),

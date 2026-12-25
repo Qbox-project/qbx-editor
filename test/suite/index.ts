@@ -12,7 +12,7 @@ import { runNuiToolsTests } from './nuiTools';
 import { runLuaUtilitiesTests } from './luaUtilities';
 import { runAssistantToolsTests } from './assistantTools';
 import { runAssetHostTests } from './assetsHost';
-import { runMapManifestHostTest, runViewerHostTests } from './viewersHost';
+import { runMapManifestHostTest, runViewerHostTests, runYmtHostTest } from './viewersHost';
 import { runAudioHostTests } from './audioHost';
 import { runAwcHostTests } from './awcHost';
 import { runSettingsSchemaTests } from './settingsSchema';
@@ -69,6 +69,7 @@ const tests: Test[] = [
     ['Structured assistant tools and editor API', () => runAssistantToolsTests({ packaged: false })],
     ['Asset browser resource lifecycle and real editor rendering', runAssetHostTests],
     ['Map and model viewers in real editor tabs', runViewerHostTests],
+    ['YMT viewer file associations, XML preview and editing', runYmtHostTest],
     ['Map manifest viewer file associations, tables and refresh', runMapManifestHostTest],
     ['FiveM audio editor document lifecycle and file associations', runAudioHostTests],
     ['Game assets: wave bank preview, edits and DAT54 selection', runAwcHostTests],

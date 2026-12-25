@@ -16,6 +16,7 @@ import { runNuiPreviewServerTests } from './suite/nuiPreviewServer';
 import { runRconTests } from './suite/rcon';
 import { runRuntimeLogCoreTests } from './suite/runtimeLogCore';
 import { runTextureEditTests } from './suite/textureEdit';
+import { runYmtFormatTests } from './suite/ymtFormat';
 
 // out/test/unit.js: the packaged MCP entry and the bundled server sit two folders up.
 const root = path.resolve(__dirname, '..', '..');
@@ -39,6 +40,7 @@ const suites: [name: string, run: () => Promise<void>][] = [
     ['Texture editing: PNG input, mip levels, encodings and dictionary writing', runTextureEditTests],
     ['Map data decoding, XML export, world placement and Lua snippets', runMapDataTests],
     ['Map manifest dependencies from binary PSO and XML', async () => runMapManifestTests()],
+    ['YMT metadata inspection across supported containers', runYmtFormatTests],
     ['Model and collision decoding', runModelDataTests],
     ['Animation decoding and ped skeleton poses', runAnimDataTests],
     ['Resource data checks, locale matrix and their reports', runCheckTests],

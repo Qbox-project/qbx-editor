@@ -19,6 +19,7 @@ import { parseYtd, textureMip } from '../../src/assetFormats';
 import { decodePng, encodePng } from '../../src/pngCodec';
 import { TextureDocument, TextureEditor } from '../../src/textureEditor';
 import { getTextureHtml } from '../../src/textureHtml';
+import { openYmtEditor } from '../../src/ymtEditor';
 import type { TextureView } from '../../src/textureTypes';
 import { syntheticYtd } from './assets';
 import { syntheticLayeredYcd, syntheticPedYcd } from './animData';
@@ -398,6 +399,75 @@ const tests: Test[] = [
         });
     }],
 ];
+export async function runYmtHostTest(): Promise<void> {
+    await temporary(async (root) => {
+        const binary = vscode.Uri.file(path.join(root, 'binary.ymt'));
+        const source = vscode.Uri.file(path.join(root, 'source.ymt'));
+        const exported = vscode.Uri.file(path.join(root, 'sample.ymt.xml'));
+        const bytes = syntheticMeta(mapFixture());
+        const xml = '<ped><!-- </code></pre><img src=x> -->' + 'x'.repeat(65_536) + '<tail/></ped>';
+        await fs.writeFile(binary.fsPath, bytes);
+        await fs.writeFile(source.fsPath, xml);
+        await fs.writeFile(exported.fsPath, '<ped/>');
+
+        const hasViewer = (uri: vscode.Uri): boolean => tabs().some(({ input }) =>
+            input instanceof vscode.TabInputCustom && input.viewType === 'qbxLua.ymtViewer' && input.uri.toString() === uri.toString());
+        await vscode.commands.executeCommand('vscode.open', binary);
+        await waitFor('the default binary YMT viewer', () => hasViewer(binary));
+        await vscode.commands.executeCommand('qbxLua.openYmtViewer', source);
+        await waitFor('the YMT viewer command', () => hasViewer(source));
+        await vscode.commands.executeCommand('vscode.open', exported);
+        await waitFor('the exported XML in the text editor', () => tabs().some(({ input }) =>
+            input instanceof vscode.TabInputText && input.uri.toString() === exported.toString()));
+
+        for (const uri of [binary, source]) {
+            const viewer = panel('qbxLua.test.ymt');
+            try {
+                await openYmtEditor(uri, viewer);
+                const html = viewer.webview.html;
+                assert.match(html, /default-src 'none'/);
+                if (uri === source) {
+                    assert.match(html, /Edit XML source/);
+                    assert.match(html, /&lt;img src=x&gt;/);
+                    assert.doesNotMatch(html, /<img|&lt;tail/);
+                    assert.match(html, /first 65,536 characters/);
+                } else {
+                    assert.match(html, /RSC7 META/);
+                    assert.match(html, /&lt;CMapData&gt;/);
+                }
+                // Exercise the same button a user clicks in the rendered webview.
+                viewer.webview.html = html.replace('</script>', "document.getElementById('open').click();</script>");
+                await waitFor('the full XML alongside the YMT viewer', () => {
+                    const doc = vscode.window.activeTextEditor?.document;
+                    return doc?.languageId === 'xml' && (uri === source ? doc.uri.toString() === source.toString() : doc.isUntitled);
+                });
+                const editor = vscode.window.activeTextEditor!;
+                if (uri === source) {
+                    assert.equal(editor.document.getText(), xml);
+                    await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), '<!-- edited -->'));
+                    assert.equal(await editor.document.save(), true);
+                    assert.equal(await fs.readFile(source.fsPath, 'utf8'), '<!-- edited -->' + xml);
+                    await waitFor('saved source edits in the YMT preview', () => viewer.webview.html.includes('&lt;!-- edited --&gt;'));
+                } else {
+                    try {
+                        assert.match(editor.document.getText(), /<CMapData>/);
+                        assert.deepEqual(await fs.readFile(binary.fsPath), bytes);
+                    } finally { await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor'); }
+                }
+            } finally { viewer.dispose(); }
+        }
+
+        const invalid = vscode.Uri.file(path.join(root, 'invalid.ymt'));
+        await fs.writeFile(invalid.fsPath, Buffer.from([1, 2, 3]));
+        const viewer = panel('qbxLua.test.ymt.error');
+        try {
+            await openYmtEditor(invalid, viewer);
+            assert.match(viewer.webview.html, /role="alert".*Unrecognized YMT format/);
+            assert.doesNotMatch(viewer.webview.html, /id="open"/);
+        } finally { viewer.dispose(); }
+    });
+}
+
 export async function runViewerHostTests(): Promise<void> {
     const failures: string[] = [];
     for (const [name, body] of tests) {

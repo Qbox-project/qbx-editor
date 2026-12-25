@@ -12,6 +12,7 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
         { label: 'Open Map Manifest Viewer', command: 'qbxLua.openMapManifestViewer', icon: 'list-tree', detail: 'Inspect the map dependencies and other entries in a .ymf or .ymf.xml manifest.' },
         { label: 'Open Model Viewer', command: 'qbxLua.openModelViewer', icon: 'symbol-misc', detail: 'Preview a .ydr, .ydd, .yft or .ybn in 3D and inspect embedded textures.' },
         { label: 'Open Texture Viewer', command: 'qbxLua.openTextureViewer', icon: 'file-media', detail: 'Preview the textures of a .ytd or a .dds, and replace, add or delete them from PNG files.' },
+        { label: 'Open YMT Viewer', command: 'qbxLua.openYmtViewer', icon: 'code', detail: 'Inspect .ymt metadata and open its XML in the text editor.' },
         { label: 'New Texture Dictionary', command: 'qbxLua.newTextureDictionary', icon: 'new-file', detail: 'Make a .ytd from PNG files, with mip levels and compression done for you.' },
         { label: 'Open Audio Editor', command: 'qbxLua.openAudioEditor', icon: 'unmute', detail: 'Inspect a GTA audio dictionary, duplicate records or add a wave reference.' },
         { label: 'Open Wave Bank', command: 'qbxLua.openAwcEditor', icon: 'unmute', detail: 'Browse wave streams, listen to a sample, or import recordings into a supported bank.' },
