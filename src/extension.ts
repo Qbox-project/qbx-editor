@@ -248,6 +248,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
         textureEdits,
         audioEdits,
         registerBinaryEditor('qbxLua.awcEditor', async edits => (await import('./awcEditor.js')).makeAwcProvider(edits)),
+        registerBinaryEditor('qbxLua.gxt2Editor', async edits => (await import('./gxt2Editor.js')).makeGxt2Provider(edits)),
         registerAssetViewer('qbxLua.yptViewer', async (uri, panel) => (await import('./yptEditor.js')).openYptEditor(uri, panel)),
         registerAssetViewer('qbxLua.pathViewer', async (uri, panel) => (await import('./pathEditor.js')).openPathEditor(uri, panel, context.extensionUri)),
         vscode.commands.registerCommand('qbxLua.openAwcEditor', async (uri?: unknown, streamId?: unknown) => {
@@ -258,6 +259,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<import
                 await (await import('./awcEditor.js')).openAwcStream(target, streamId);
             } else { throw new Error('Choose a valid 29-bit AWC stream ID.'); }
         }),
+        registerAssetCommand('qbxLua.openGxt2Editor', 'qbxLua.gxt2Editor', 'Open Text Dictionary', ['gxt2'], /\.gxt2$/i),
         registerAssetCommand('qbxLua.openYptViewer', 'qbxLua.yptViewer', 'Open Particle Dictionary', ['ypt'], /\.ypt$/i),
         registerAssetCommand('qbxLua.openPathViewer', 'qbxLua.pathViewer', 'Open Navigation and Road Paths', ['ynd', 'ynv'], /\.(ynd|ynv)$/i),
         vscode.window.registerCustomEditorProvider('qbxLua.audioEditor', {
