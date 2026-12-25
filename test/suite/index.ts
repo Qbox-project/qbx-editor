@@ -24,6 +24,7 @@ import { runSoundTraceHostTests } from './soundTraceHost';
 import { runNuiScenarioHostTests } from './nuiScenarioHost';
 import { runResourceApiHostTests } from './resourceApiHost';
 import { runPlacementCaptureHostTests } from './placementCaptureHost';
+import { runStateBagHostTests } from './stateBagHost';
 import { runGxt2HostTests } from './gxt2Host';
 import { runPathHostTests } from './pathHost';
 import { runYptHostTests } from './yptHost';
@@ -79,6 +80,7 @@ const tests: Test[] = [
     ['Development tools: FiveM profiler capture and comparison', runProfilerHostTests],
     ['FiveM workspace tools: compare resource APIs and open affected calls', runResourceApiHostTests],
     ['FiveM workspace tools: preview and insert in-game placements', runPlacementCaptureHostTests],
+    ['FiveM workspace tools: navigate state bag readers and writers', runStateBagHostTests],
     ['NUI presets, resource lifecycle and real editor preview', runNuiToolsTests],
     ['Development tools: portable NUI scenario recording and replay', runNuiScenarioHostTests],
     ['Lua utility calculations, conversion and editor insertion', runLuaUtilitiesTests],

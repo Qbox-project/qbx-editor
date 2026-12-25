@@ -378,6 +378,12 @@
         "category": "FiveM"
       },
       {
+        "command": "qbxLua.openStateBagExplorer",
+        "title": "%command.openStateBagExplorer.title%",
+        "category": "FiveM",
+        "icon": "$(list-tree)"
+      },
+      {
         "command": "qbxLua.checkResourceData",
         "title": "%command.checkResourceData.title%",
         "category": "FiveM",
@@ -557,6 +563,11 @@
         }
       ],
       "editor/context": [
+        {
+          "command": "qbxLua.openStateBagExplorer",
+          "when": "editorLangId == lua && resourceScheme == file",
+          "group": "navigation@11"
+        },
         {
           "command": "qbxLua.openPlacementCapture",
           "when": "editorLangId == lua && resourceScheme == file",

@@ -22,6 +22,7 @@
   "command.checkResourceApiChanges.title": "Check Resource API Changes",
   "command.openPlacementCapture.title": "Open Placement Capture",
   "command.installPlacementCompanion.title": "Install Placement Companion",
+  "command.openStateBagExplorer.title": "Open State Bag Explorer",
   "command.replayNuiScenario.title": "Replay NUI Scenario",
   "command.traceSound.title": "Trace Sound",
   "command.workspaceHealth.title": "Workspace Health",

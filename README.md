@@ -45,6 +45,7 @@ The language server is included. You can work on a single resource or an entire
 | Resource Details | Inspect file counts, events, exports and resource dependencies in an editor tab. |
 | Resource API changes | Compare saved exports and events with Git HEAD and open the Lua calls affected by a change. |
 | Placement capture | Record a heading or polygon in game, preview the coordinates and insert them into Lua. |
+| State Bag Explorer | Find which scripts read, write or handle a state key and inspect its replication settings. |
 | NUI preview | Preview a local built UI, send JSON messages, mock callback responses and open Lua handlers. |
 | Resource control | Restart the resource of the file you are editing with one shortcut; start, stop, ensure and refresh from menus. |
 | Runtime log viewer | Follow a server log with errors and warnings coloured, filter recent output and open Lua stack traces in the editor, also from the terminal. |
@@ -362,6 +363,12 @@ ensure qbx_editor_capture
 In game, use `/qbx_capture point` at the desired position and heading. For a polygon, use `/qbx_capture start`, walk to each corner and use `/qbx_capture add`. After recording at least three corners, use `/qbx_capture finish`. Use `undo` to remove the last corner or `cancel` to discard the polygon in progress.
 
 Place the cursor in a Lua file and run **FiveM: Open Placement Capture**. If the companion is outside the workspace, choose its locally accessible or mapped `qbx_editor_capture/captures.json`. Select the capture by player, session and time, review the heading or polygon preview, then insert the `vec4` or ordered table of `vec3` corners at the remembered selection.
+
+## Explore state bags
+
+Run **FiveM: Open State Bag Explorer** from the Command Palette, or right-click a state key in Lua to open it directly. Search a key such as `isLoggedIn` to find reads, writes and change handlers across saved resource scripts. Each reference shows its resource, client or server context, bag scope and replication setting when applicable. Select a reference to open the corresponding source.
+
+The explorer also lists dynamic keys and wildcard handlers. These let you inspect a computed key or a handler registered for every key without attributing it to a particular literal.
 
 ## Preview a NUI interface
 

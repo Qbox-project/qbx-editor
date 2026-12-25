@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 const production = process.argv.includes('--production');
 const binaryAssetEditors = ['awcEditor', 'gxt2Editor', 'yptEditor', 'pathEditor'];
-const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture'];
+const assetTools = ['assetDefinition', 'assetGitDiff', 'soundTrace', 'profilerEditor', 'resourceApiCheck', 'placementCapture', 'stateBagExplorer'];
 const options = {
     entryPoints: ['src/extension.ts'],
     outfile: 'dist/extension.js',
@@ -53,6 +53,7 @@ const detailsWebviewOptions = { ...snippetOptions, entryPoints: ['src/resourceDe
 const runtimeOptions = { ...wizardOptions, entryPoints: ['src/runtimeToolsBrowser.ts'], outfile: 'dist/runtimeToolsBrowser.js' };
 const logWebviewOptions = { ...snippetOptions, entryPoints: ['src/runtimeLogWebview.mts'], outfile: 'dist/runtimeLogWebview.js' };
 const profilerWebviewOptions = { ...snippetOptions, entryPoints: ['src/profilerWebview.mts'], outfile: 'dist/profilerWebview.js' };
+const stateBagWebviewOptions = { ...snippetOptions, entryPoints: ['src/stateBagWebview.mts'], outfile: 'dist/stateBagWebview.js' };
 const healthWebviewOptions = { ...snippetOptions, entryPoints: ['src/workspaceHealthWebview.mts'], outfile: 'dist/workspaceHealthWebview.js' };
 const nuiOptions = { ...wizardOptions, entryPoints: ['src/nuiBrowser.ts'], outfile: 'dist/nuiBrowser.js' };
 const nuiWebviewOptions = { ...snippetOptions, entryPoints: ['src/nuiWebview.mts'], outfile: 'dist/nuiWebview.js' };
@@ -82,7 +83,7 @@ const editorBundles = [...binaryAssetEditors, ...assetTools].map(name => ({
     banner: name === 'placementCapture' ? options.banner : wizardOptions.banner,
     external: ['vscode', './audioEditor.js', './yptEditor.js', './gxt2Editor.js'],
 }));
-const bundles = [options, ...editorBundles, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, profilerWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
+const bundles = [options, ...editorBundles, webviewOptions, snippetOptions, wizardOptions, detailsOptions, detailsWebviewOptions, runtimeOptions, logWebviewOptions, profilerWebviewOptions, stateBagWebviewOptions, healthWebviewOptions, nuiOptions, nuiWebviewOptions, nuiBridgeOptions,
     utilitiesOptions, utilitiesWebviewOptions, assetOptions, assetWebviewOptions, mapOptions, mapManifestOptions, mapWebviewOptions, modelOptions, modelWebviewOptions, animOptions, animWebviewOptions, ymtOptions, audioOptions, textureOptions, textureWebviewOptions, dataChecksOptions, reportWebviewOptions, assistantOptions, mcpOptions];
 
 if (process.argv.includes('--watch')) {
